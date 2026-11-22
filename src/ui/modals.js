@@ -27,6 +27,11 @@ export function renderModal() {
     case 'finish': {
       // RN-146: campo de horário começa vazio; "Usar horário atual" é só um atalho opcional.
       const s = activeSession();
+      if (m.confirm) {
+        // RN-148: confirmação final, com o horário já validado
+        return shell('Confirmar encerramento', `<p class="explain-big">${esc(m.confirm.text)}</p>`,
+          `<button class="btn" data-act="finish-back">Voltar</button><button class="btn danger" data-act="finish-confirm">${esc(m.confirm.okText)}</button>`);
+      }
       const start = s?.startedAt ? new Date(s.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
       return shell('Encerrar pelada', `<p>A sequência de jogos ficará salva no histórico${s ? ` (${s.games.length} jogo(s)${start ? `, início às ${start}` : ''})` : ''}.</p>
         <label class="field"><span>Horário de encerramento</span><input id="m-finish" type="time" data-input="m:time" value="${esc(m.time || '')}" required></label>

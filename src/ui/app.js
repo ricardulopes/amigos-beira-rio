@@ -6,7 +6,7 @@ import { renderModal } from './modals.js';
 import { esc } from './dom.js';
 import {
   validatePlayer, snapshotPlayer, playerDraft, togglePosition, prepareDraw, clampLinePerTeam, clampTolerance, clampTransferQty,
-  createSession, redraw, startSession, finishSession, clockOf, resolveFinishTime, analyzeResult, registerResult, addLatePlayer, removePlayer, removePlayers, togglePick,
+  createSession, redraw, startSession, finishSession, clockOf, redrawNeedsConfirm, REDRAW_CONFIRM_TEXT, finishConfirmation, analyzeResult, registerResult, addLatePlayer, removePlayer, removePlayers, togglePick,
   transferPlayers, movePlayerInOrder, swapPlayers, moveGoalkeeper, moveGoalkeeperInLineup, setPermanence, RuleError,
   goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperLineup,
   shareText, validatePinFormat, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary,
@@ -656,11 +656,26 @@ const actions = {
     app.ui.modal.time = clockOf(new Date().toISOString());
     render();
   },
+  // RN-148: 1º toque em "Encerrar" só valida o horário e mostra a confirmação final; 2º toque ("Sim, encerrar às HH:MM") encerra.
   'finish-ok': () => {
-    const s = activeSession();
+    const m = app.ui.modal;
     try {
-      const at = resolveFinishTime(s, app.ui.modal.time);
-      replaceSession(finishSession(s, at));
+      m.confirm = finishConfirmation(activeSession(), m.time);
+    } catch (e) {
+      return toast(e instanceof RuleError ? e.message : `Não foi possível encerrar: ${e.message}`, 'error', 5000);
+    }
+    render();
+  },
+  'finish-back': () => {
+    app.ui.modal.confirm = null;
+    render();
+  },
+  'finish-confirm': () => {
+    const s = activeSession();
+    const m = app.ui.modal;
+    if (!m?.confirm) return;
+    try {
+      replaceSession(finishSession(s, m.confirm.at));
     } catch (e) {
       return toast(e instanceof RuleError ? e.message : `Não foi possível encerrar: ${e.message}`, 'error', 5000);
     }
@@ -970,10 +985,23 @@ function applyResult(r, opts) {
   }
 }
 
-function doDraw() {
+function doDraw({ confirmed = false } = {}) {
   const st = setupState();
   const current = activeSession();
   if (current && current.status === 'live') return toast('Há uma pelada em andamento. Encerre-a antes.', 'error');
+  // RN-148: com times já formados, refazer o sorteio exige confirmação (o 1º sorteio segue direto)
+  if (!confirmed && redrawNeedsConfirm(current)) {
+    return openModal('confirm', {
+      title: 'Refazer o sorteio?',
+      text: REDRAW_CONFIRM_TEXT,
+      okText: 'Sim, refazer sorteio',
+      danger: true,
+      onOk: () => {
+        closeModal();
+        doDraw({ confirmed: true });
+      },
+    });
+  }
   const title = st.title.trim() || defaultTitle();
   try {
     const t0 = performance.now();

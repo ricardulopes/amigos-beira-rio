@@ -416,3 +416,28 @@ export function resolveFinishTime(s, clock, now = nowIso()) {
   if (end - start > MAX_PELADA_HOURS * 3600000) throw new RuleError(`A pelada teria mais de ${MAX_PELADA_HOURS} horas. Confira o horário.`);
   return end.toISOString();
 }
+
+// ---------------------------------------------------------------- travas anti-toque acidental (RN-148)
+
+/** RN-148: novo sorteio só pede confirmação quando já há times formados (rascunho sorteado); o 1º sorteio é direto. */
+export function redrawNeedsConfirm(s) {
+  return !!s && s.status === 'draft' && Object.keys(s.teams || {}).length > 0;
+}
+
+export const REDRAW_CONFIRM_TEXT = 'Deseja realmente fazer um novo sorteio? Isso vai substituir os times atuais e refazer a formação.';
+
+/**
+ * RN-148: 2ª etapa do encerramento. Valida o horário (resolveFinishTime) e devolve o texto de confirmação final;
+ * só depois do "Sim, encerrar às HH:MM" a pelada é encerrada.
+ */
+export function finishConfirmation(s, clock, now = nowIso()) {
+  const at = resolveFinishTime(s, clock, now);
+  const hh = clockOf(at);
+  const start = s.startedAt ? ` (início às ${clockOf(s.startedAt)})` : '';
+  return {
+    at,
+    clock: hh,
+    text: `Encerrar a pelada às ${hh}${start}, depois de ${s.games.length} jogo(s)? Ela vai para o histórico e não dá para voltar a jogar nela.`,
+    okText: `Sim, encerrar às ${hh}`,
+  };
+}

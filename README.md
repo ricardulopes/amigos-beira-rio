@@ -106,7 +106,8 @@ será zerado antes do ciclo oficial.
   O aviso "⏳ Salvando…" é um selo flutuante abaixo do cabeçalho e não empurra a tela.
 - **Horários:** ao tocar em Sortear, o início oficial da pelada é a hora do celular + 3 minutos. Para encerrar, a janela
   pede o horário de encerramento (campo vazio; o botão "Usar horário atual" preenche se for agora) e só encerra depois
-  que você confirma.
+  que você confirma. Depois de "Encerrar", aparece a confirmação final "Sim, encerrar às HH:MM".
+- **Novo sorteio com times já formados** pede confirmação ("Sim, refazer sorteio"); o 1º sorteio da pelada é direto.
 - **Admin (PIN mestre):** **Caixa do dia** (marcar Pix, Cartão, Dinheiro ou Isento de cada atleta, com o **fechamento de
   caixa**: atletas e valor por forma, pendentes com nomes e soma geral conferida com o esperado; atalho
   "💰 Pagamentos" no sorteio e em "⋯ Mais" na partida), **Aportes** e, em **Ajustes → Financeiro e Pix**,

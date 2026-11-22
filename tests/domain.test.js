@@ -5,7 +5,7 @@ import {
   isValidStars, sumStars, mean, median, range, formatStars, starsText,
   planParticipation, goalkeeperNote, toleranceInfo, clampLinePerTeam, clampTolerance, clampTransferQty, prepareDraw, defaultTitle,
   drawHint, advantageStatus, registerResult, balanceSummary, teamExitGroups, gamesSummary,
-  playerDraft, togglePosition, RuleError, linePositions, positionOf, outGallery, drawLineup, redraw, startSession, finishSession, historyRanking, rankingSessions, gameBoard, createSession, kickoffTime, clockOf, resolveFinishTime, KICKOFF_DELAY_MIN,
+  playerDraft, togglePosition, RuleError, linePositions, positionOf, outGallery, drawLineup, redraw, startSession, finishSession, historyRanking, rankingSessions, gameBoard, createSession, kickoffTime, clockOf, resolveFinishTime, KICKOFF_DELAY_MIN, redrawNeedsConfirm, REDRAW_CONFIRM_TEXT, finishConfirmation,
 } from '../src/domain/index.js';
 
 suite('Numeração de posições (de baixo para cima)', () => {
@@ -487,5 +487,34 @@ suite('Horários: casos de borda do encerramento (auditoria 2026-11-21)', () => 
     assert.throws(() => resolveFinishTime(s, '19:00', local(22, 0)), /19:00 está no futuro ou antes do início da pelada \(20:03\)/);
     assert.throws(() => resolveFinishTime(s, '23:00', local(22, 0)), /futuro/, 'depois do início e ainda não chegou');
     assert.equal(resolveFinishTime(s, '00:10', local(0, 20, 22)), local(0, 10, 22), 'meia-noite continua valendo');
+  });
+});
+
+suite('Travas anti-toque acidental (RN-148)', () => {
+  const draw = (s) => ({ teams: Object.values(s.teams).map((t) => ({ line: t.line, gks: [] })), seed: 1, metrics: {}, ref: 2, withoutGk: [], unusedGoalkeepers: [] });
+  const local = (h, mi, d = 21) => new Date(2026, 10, d, h, mi).toISOString();
+
+  test('Novo sorteio: 1º sorteio direto; com times formados (rascunho) pede confirmação; ao vivo/encerrada não', () => {
+    assert.equal(redrawNeedsConfirm(null), false, 'primeiro sorteio da pelada: sem modal');
+    const base = mkSession([5, 5, 5]);
+    const draft = createSession({ title: 'X', config: base.config, snapshots: base.snapshot, draw: draw(base) });
+    assert.equal(draft.status, 'draft');
+    assert.equal(redrawNeedsConfirm(draft), true, 'times já formados: confirmar antes de refazer');
+    assert.equal(redrawNeedsConfirm({ ...draft, teams: {} }), false);
+    assert.equal(redrawNeedsConfirm(base), false, 'ao vivo: o sorteio é bloqueado (encerre antes), não refeito');
+    assert.equal(redrawNeedsConfirm({ ...base, status: 'finished' }), false);
+    assert.ok(/substituir os times atuais/.test(REDRAW_CONFIRM_TEXT));
+  });
+
+  test('Encerrar em duas etapas: a 1ª só valida e descreve; nada muda até o "Sim, encerrar às HH:MM"', () => {
+    const s = { ...mkSession([5, 5, 5]), startedAt: local(20, 3) };
+    const before = JSON.stringify(s);
+    assert.throws(() => finishConfirmation(s, '', local(22, 0)), /Informe o horário/);
+    const c = finishConfirmation(s, '22:15', local(22, 30));
+    assert.equal(c.at, local(22, 15));
+    assert.equal(c.okText, 'Sim, encerrar às 22:15');
+    assert.ok(/22:15 \(início às 20:03\), depois de 0 jogo/.test(c.text), c.text);
+    assert.equal(JSON.stringify(s), before, 'confirmar a 1ª etapa não encerra nem altera a pelada');
+    assert.equal(finishSession(s, c.at).finishedAt, local(22, 15));
   });
 });

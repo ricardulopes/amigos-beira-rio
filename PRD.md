@@ -529,6 +529,12 @@ completam o 5º time; os dois seguintes abrem o 6º; o quinto atrasado entra no 
   ou pelada com mais de 12 h são recusados com aviso. O registro guarda "Pelada encerrada às HH:MM".
   *(Auditoria 2026-11-21)* Encerrar nos 3 min antes do início oficial (começou e desistiu) grava o próprio início, sem
   travar; hora antes do início que não pode ser madrugada recebe "está no futuro ou antes do início da pelada (HH:MM)".
+- **RN-148 — Travas anti-toque acidental** *(2026-11-22)*. (a) **Novo sorteio com times já formados** (rascunho sorteado, pelo
+  "SORTEAR" da chamada ou pelo "🎲 Novo sorteio") abre a confirmação "Deseja realmente fazer um novo sorteio? Isso vai
+  substituir os times atuais e refazer a formação." com **Cancelar** e **Sim, refazer sorteio** (que recalcula o início +3 min,
+  RN-145). O 1º sorteio da pelada segue direto. (b) **Encerrar** tem duas etapas: o botão Encerrar só valida o horário e
+  mostra "Encerrar a pelada às HH:MM (início às HH:MM), depois de N jogo(s)?"; só **Sim, encerrar às HH:MM** encerra
+  (Voltar retorna ao horário). Regras em `redrawNeedsConfirm` e `finishConfirmation` (domínio).
 
 ---
 
@@ -785,7 +791,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 204 testes)
+## 18. Testes automatizados (cobertura atual: 207 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 

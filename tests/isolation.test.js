@@ -124,3 +124,17 @@ suite('Isolamento do domínio', () => {
     }
   });
 });
+
+suite('Travas na interface (RN-148)', () => {
+  test('Sortear com times formados passa pela confirmação antes de refazer; encerrar tem 2ª etapa', async () => {
+    const app = await readSource('../src/ui/app.js');
+    const fn = app.slice(app.indexOf('function doDraw('), app.indexOf('// ------------------------------------------------------------------ eventos'));
+    const guard = fn.indexOf('redrawNeedsConfirm(current)');
+    assert.ok(guard > 0, 'doDraw verifica redrawNeedsConfirm');
+    assert.ok(guard < fn.indexOf('redraw(current'), 'a trava vem antes de refazer o sorteio');
+    assert.ok(/okText: 'Sim, refazer sorteio'/.test(fn));
+    const ok = app.slice(app.indexOf("'finish-ok':"), app.indexOf("'finish-back':"));
+    assert.ok(!/finishSession\(/.test(ok), '1º toque em Encerrar não encerra');
+    assert.ok(/'finish-confirm':[\s\S]*?finishSession\(s, m\.confirm\.at\)/.test(app), 'só a confirmação final encerra');
+  });
+});
