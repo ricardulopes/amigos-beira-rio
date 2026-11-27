@@ -29,7 +29,8 @@ export { assignRoles, tacticalDeviation, formationText } from './tactics.js';
 export { createRng } from './rng.js';
 export { drawTeams, planTeamSizes, exitGroups, optimizeOrder, orderCost, staggerPattern, incompleteTarget, assignGoalkeepers, WEIGHTS } from './draw.js';
 export { LIMITS, clampLinePerTeam, clampTolerance, clampTransferQty, planParticipation, goalkeeperNote, toleranceInfo, defaultTitle, prepareDraw,
-  goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperPreview } from './setup.js';
+  goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperPreview,
+  lineSelectedCount, lineLimitStatus, toggleCallSelection, selectForCall, selectAllLine } from './setup.js';
 export {
   DEFAULT_CONFIG, RuleError, createSession, redraw, startSession, finishSession,
   KICKOFF_DELAY_MIN, MAX_PELADA_HOURS, kickoffTime, clockOf, resolveFinishTime, redrawNeedsConfirm, REDRAW_CONFIRM_TEXT, finishConfirmation,
@@ -39,7 +40,7 @@ export {
 export { SCENARIOS, fieldSituation, analyzeResult, drawHint, advantageStatus } from './tieRules.js';
 export { registerResult, vestPreview } from './rotation.js';
 export { VESTS, VEST_ORDER, vestOf, vestName, incomingVest, vestsText, ensureVests } from './vests.js';
-export { addLatePlayer } from './arrivals.js';
+export { addLatePlayer, lineInPlay } from './arrivals.js';
 export { removePlayer, removePlayers, togglePick } from './removals.js';
 export { simulateTransfer, transferPlayers, movePlayerInOrder, swapPlayers, moveGoalkeeper, moveGoalkeeperInLineup, setPermanence } from './adjustments.js';
 export { balanceWarnings, BALANCE_THRESHOLDS } from './balance.js';

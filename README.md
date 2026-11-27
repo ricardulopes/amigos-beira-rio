@@ -122,6 +122,11 @@ será zerado antes do ciclo oficial.
 - **Na chamada (admin):** na frente de cada atleta de linha marcado há **Pix / Cartão / Dinheiro**. Toque para marcar,
   toque de novo para voltar a pendente. Vale antes do sorteio (vai junto para a pelada) e durante a pelada (intervalo).
   Goleiros não têm botões (isentos).
+- **Limite de 25 de linha:** a chamada aceita no máximo 25 jogadores de linha (5 times de 5); goleiros não contam.
+  Para marcar outro com 25 marcados, desmarque alguém. À direita da lista fica um painel fixo "Selecionados: X/25" e os
+  nomes de quem está marcado, na ordem em que foram marcados. Tocar num nome desmarca o atleta.
+  A trava vale também para **atrasados**: com 25 de linha na pelada, só entra outro se alguém for retirado (goleiro
+  entra normalmente). A janela de atrasados mostra "Linha na pelada: X/25".
 - A chamada não "pula": marcar presença, pagamento ou ordem dos goleiros atualiza só o item tocado, que fica parado sob o dedo.
   O aviso "⏳ Salvando…" é um selo flutuante abaixo do cabeçalho e não empurra a tela.
 - **Horários:** ao tocar em Sortear, o início oficial da pelada é a hora do celular + 3 minutos. Para encerrar, a janela

@@ -103,6 +103,17 @@ cadastro dos jogadores até o encerramento da sequência de jogos:
 - **RN-11** Horário combinado opcional + tolerância (configurável, padrão 10 min): a tela indica a partir
   de que horas o sorteio é recomendado. É apenas informativo; não bloqueia o sorteio.
 - **RN-12** Pode-se cadastrar um jogador a partir da tela de seleção; ele já entra marcado.
+- **RN-150 — Limite de 25 de linha e painel de selecionados** *(2026-11-27)*. A chamada aceita no máximo **25 jogadores de
+  linha** marcados (decisão do dono: a pelada não joga com mais de 5 times de 5). O limite é fixo, não muda com N.
+  (a) Marcar o 26º é recusado com aviso; desmarcar sempre pode; goleiros não contam. (b) "Todos" só marca se a linha
+  cadastrada couber no limite; senão avisa para marcar um a um. (c) "Cadastrar jogador e marcar presença" com a linha
+  lotada cadastra sem marcar. (d) Seleção acima de 25 (ex.: feita antes desta regra) bloqueia o Sortear até desmarcar
+  o excesso. (e) Ao lado da lista fica um painel fixo "Selecionados: X/25" com os nomes marcados na ordem de marcação;
+  tocar num nome desmarca. Com a linha lotada, quem não está marcado aparece esmaecido. (f) **Atrasados também** (decisão do dono
+  em 2026-11-27): com 25 de linha na pelada (nas equipes ou na reserva), atrasado de linha é recusado com aviso e nada
+  muda; goleiro atrasado entra normalmente; retirado (seção 11) libera a vaga. A janela de atrasados mostra
+  "Linha na pelada: X/25". Cadastrar novo atleta pela janela com a linha lotada grava o cadastro, mas ele não entra.
+  Regras no domínio: `toggleCallSelection`, `selectAllLine`, `lineLimitStatus` (`setup.js`), `lineInPlay` (`arrivals.js`).
 - **RN-13** Só pode existir **uma** pelada ativa (rascunho ou ao vivo). Com uma pelada ao vivo, um novo
   sorteio é bloqueado até ela ser encerrada.
 
@@ -454,8 +465,9 @@ recalculada em toda transação que muda o campo (resultado, retirada, transfer�
   mediana do grupo; equipe com 2 ou mais jogadores fora da formação.
 - **RN-73** Um jogador retirado anteriormente pode voltar como atrasado (a retirada fica marcada como "retornou").
 
-**Exemplo de referência (teste):** 23 de linha, N = 5 → 5, 5, 5, 5, 3. Quatro atrasados: os dois primeiros
-completam o 5º time; os dois seguintes abrem o 6º; o quinto atrasado entra no 6º.
+**Exemplo de referência (teste):** 18 de linha, N = 5 → 5, 5, 5, 3. Quatro atrasados: os dois primeiros
+completam o 4º time; os dois seguintes abrem o 5º; o quinto atrasado entra no 5º. *(Até 2026-11-27 o exemplo partia de 23
+de linha; com o limite de 25 da RN-150 ele foi reduzido.)* Atrasado de linha que passaria de 25 é recusado (RN-150).
 
 ---
 
@@ -811,16 +823,16 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 215 testes)
+## 18. Testes automatizados (cobertura atual: 218 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
 | Arquivo | Cobre |
 |---|---|
 | `tests/rules.test.js` | Os 12 cenários de empate exigidos (1 a 12), variações (1b, 1c, 8b), rodízio básico, exemplo de divisão, não-divisão, goleiro na divisão, conservação de jogadores em 10 jogos seguidos |
-| `tests/operations.test.js` | Atrasados (exemplo dos 23), goleiro atrasado, aviso de desequilíbrio, retirada com reposição em cascata (campo, fila, último da fila, sem fila, equipe esvaziada, goleiro, permanência e rodízio depois da retirada), transferência, ordem, goleiros, integridade, transação, desfazer, estatísticas, cadastro, snapshot, backup, texto de compartilhamento |
+| `tests/operations.test.js` | Atrasados (exemplo dos 18), limite de 25 de linha para atrasados (RN-150), goleiro atrasado, aviso de desequilíbrio, retirada com reposição em cascata (campo, fila, último da fila, sem fila, equipe esvaziada, goleiro, permanência e rodízio depois da retirada), transferência, ordem, goleiros, integridade, transação, desfazer, estatísticas, cadastro, snapshot, backup, texto de compartilhamento |
 | `tests/draw.test.js` | Atribuição de função, planejamento de equipes, equilíbrio técnico e tático, equipe em formação, goleiros, ordem estratégica |
-| `tests/domain.test.js` | Cálculo de estrelas (validação, soma, média, mediana, amplitude, formatação), plano da pelada, aviso de goleiros, tolerância, limites, preparação do sorteio, dicas de empate, situação de vantagem, resumos |
+| `tests/domain.test.js` | Cálculo de estrelas (validação, soma, média, mediana, amplitude, formatação), plano da pelada, aviso de goleiros, tolerância, limites, limite de 25 de linha na chamada (RN-150), preparação do sorteio, dicas de empate, situação de vantagem, resumos |
 | `tests/cloud.test.js` | Visitante não grava (mudança sem admin é recusada e não entra na fila); banco unificado: diferenças entre versões, fila offline (sem duplicar, versão-base da primeira mudança, exclusões), pelada nova, mescla com a nuvem com e sem pendências, conversão de linhas |
 | `tests/admin.test.js` | Senha master de estrelas (RN-149: admin comum não altera nível, senha master altera, cadastro novo e importações também pedem), formato do PIN mestre, visitante só vê/compartilha/exporta × PIN mestre para qualquer alteração, sem código do jogador, acesso de 12 h; lista oficial embutida; leitura da lista em lote (formatos, "Felipe 2", erros), mesclar, X, jogador novo incompleto, ida e volta, substituir |
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |

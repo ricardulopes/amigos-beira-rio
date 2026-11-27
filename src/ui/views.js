@@ -7,7 +7,7 @@ import {
   ADMIN_ACTIONS, PUBLIC_ACTIONS, STARS_ACTION, allTeamsInOrder, queueLabel, teamStats, isComplete, linePositions, playerStats, balanceSummary, gamesSummary, teamExitGroups, drawHint, advantageStatus,
   vestOf, vestName, incomingVest, outGallery, gameBoard, drawLineup, historyRanking, RANKING_PERIODS, RANKING_SORTS, RANKING_MIN_GAMES,
   financeSettings, cyclesAvailable, cycleRanking, cycleList, NEXT_CYCLE, statement, paymentSummary, formatMoney, PAYMENT_METHODS, FINANCE_RULES,
-  CALL_PAYMENT_METHODS, callPaymentOf, cashReport,
+  CALL_PAYMENT_METHODS, lineLimitStatus, callPaymentOf, cashReport,
   groupCashback, closedCycleOf, reopenInfo, financeAthletes, usesGkQueue, goalkeeperPreview,
 } from '../domain/index.js';
 
@@ -121,6 +121,7 @@ export function setupView() {
   const plan = planParticipation(app.db.players, st.selected.filter((id) => sel.has(id)), st.config, st.gkOrder || []);
   const { lineCount: nLine, teamCount, fullCount: full, remainder: rem } = plan;
   const gkSection = goalkeeperCallSection(plan.goalkeepers, teamCount);
+  const lim = lineLimitStatus(app.db.players, st.selected); // RN-150: até 25 de linha
   const s = activeSession();
   const tol = app.db.settings.toleranceMin;
   const ti = toleranceInfo(st.scheduled, tol);
@@ -155,24 +156,47 @@ export function setupView() {
       <div><b>${full}</b><span>completas</span></div>
       <div><b>${rem || 0}</b><span>em formação</span></div>
     </section>
-    <p class="plan-text">${nLine ? `${full} equipe(s) completa(s) de ${n}${rem ? ` + 1 em formação com ${rem}` : ''}.` : 'Marque os jogadores de linha presentes.'}</p></div>
+    <p class="plan-text">${nLine ? `${full} equipe(s) completa(s) de ${n}${rem ? ` + 1 em formação com ${rem}` : ''}.` : 'Marque os jogadores de linha presentes.'}</p>
+    ${lim.over ? `<div class="alert warn">${lim.count} de linha marcados: o limite é ${lim.limit}. Desmarque ${lim.count - lim.limit} para poder sortear.</div>`
+      : lim.full ? `<p class="limit-note">Limite de ${lim.limit} de linha atingido. Para marcar outro, desmarque alguém.</p>` : ''}</div>
 
     <div class="list-head">
       <input id="ssearch" class="search" type="search" placeholder="Buscar presente" value="${esc(app.ui.setupQuery)}" data-input="ssearch" autocomplete="off">
       <button class="btn small ghost" data-act="setup-all">Todos</button>
       <button class="btn small ghost" data-act="setup-none">Limpar</button>
     </div>
-    <ul class="list check-list">
-      ${players.map((p) => `<li class="row ${sel.has(p.id) ? 'checked has-pay' : ''}" id="srow-${esc(p.id)}" data-patch data-act="setup-toggle" data-id="${p.id}">
-          <span class="check" role="checkbox" aria-checked="${sel.has(p.id)}"></span>
-          <div class="grow"><div class="name">${esc(p.name)}</div><div class="badges">${positionsBadges(p)}</div></div>
-          ${stars(p.stars)}
-          ${sel.has(p.id) ? callPayButtons(p.id, st, s) : ''}
-        </li>`).join('') || `<li class="empty-row">Nenhum jogador. <button class="btn small" data-act="player-new" data-select="1">Cadastrar</button></li>`}
-    </ul>
-    <button class="btn ghost wide" data-act="player-new" data-select="1">+ Cadastrar jogador e marcar presença</button>
+    <div class="call-split">
+      <div class="call-main">
+        <ul class="list check-list">
+          ${players.map((p) => `<li class="row ${sel.has(p.id) ? 'checked has-pay' : lim.full ? 'locked' : ''}" id="srow-${esc(p.id)}" data-patch data-act="setup-toggle" data-id="${p.id}">
+              <span class="check" role="checkbox" aria-checked="${sel.has(p.id)}"></span>
+              <div class="grow"><div class="name">${esc(p.name)}</div><div class="badges">${positionsBadges(p)}</div></div>
+              ${stars(p.stars)}
+              ${sel.has(p.id) ? callPayButtons(p.id, st, s) : ''}
+            </li>`).join('') || `<li class="empty-row">Nenhum jogador. <button class="btn small" data-act="player-new" data-select="1">Cadastrar</button></li>`}
+        </ul>
+        <button class="btn ghost wide" data-act="player-new" data-select="1">+ Cadastrar jogador e marcar presença</button>
+      </div>
+      ${selectedSidePanel(st.selected.filter((id) => sel.has(id)), lim)}
+    </div>
   </main>
-  <div class="cta-bar" id="setup-cta" data-patch><button class="btn primary big wide" data-act="do-draw" ${!nLine || blocked ? 'disabled' : ''}>SORTEAR ${teamCount ? `${teamCount} EQUIPES` : ''}</button></div>`;
+  <div class="cta-bar" id="setup-cta" data-patch><button class="btn primary big wide" data-act="do-draw" ${!nLine || blocked || lim.over ? 'disabled' : ''}>SORTEAR ${teamCount ? `${teamCount} EQUIPES` : ''}</button></div>`;
+}
+
+/**
+ * Painel lateral da chamada: contador e mini lista dos jogadores de linha marcados, na ordem em que foram marcados.
+ * Tocar num nome usa a mesma ação do checkbox (setup-toggle), então lista e painel nunca divergem.
+ */
+function selectedSidePanel(selectedIds, lim) {
+  const byId = new Map(app.db.players.map((p) => [p.id, p]));
+  const marked = selectedIds.map((id) => byId.get(id)).filter((p) => p && p.type === 'line');
+  const items = marked.map((p) => `<li><button class="side-pick" data-act="setup-toggle" data-id="${esc(p.id)}"
+      title="Desmarcar ${esc(p.name)}" aria-label="Desmarcar ${esc(p.name)}">${esc(p.name)}</button></li>`).join('');
+  return `<aside class="call-side" id="setup-side" data-patch data-keep-scroll aria-label="Jogadores selecionados">
+      <div class="side-count ${lim.over ? 'over' : lim.full ? 'full' : ''}">Selecionados: <b>${lim.count}/${lim.limit}</b></div>
+      ${items ? `<ul class="side-list">${items}</ul>` : '<p class="side-empty">Ninguém marcado.</p>'}
+      ${items ? '<p class="side-hint">Toque no nome para desmarcar.</p>' : ''}
+    </aside>`;
 }
 
 /** RN-139: Pix / Cartão / Dinheiro na frente de cada atleta de linha marcado. Nada marcado = pendente. */

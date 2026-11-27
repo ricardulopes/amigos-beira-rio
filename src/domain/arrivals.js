@@ -1,6 +1,13 @@
 // Jogadores atrasados (PRD seção 10): ordem de chegada, sem novo sorteio e sem reorganizar equipes.
 import { RuleError, transact, clone, nowIso, makeTeam, refreshRoles, fillField, addLog, usesGkQueue, syncGoalkeepers, goalkeeperPlaces } from './session.js';
 import { balanceWarnings } from './balance.js';
+import { MAX_LINE_PLAYERS } from './constants.js';
+
+/** RN-150: jogadores de linha que estão na pelada agora (nas equipes ou na reserva); retirados liberam a vaga. */
+export function lineInPlay(s) {
+  const inTeams = [...s.field, ...s.queue].reduce((acc, id) => acc + (s.teams[id]?.line.length || 0), 0);
+  return inTeams + (s.bench || []).filter((pid) => s.snapshot[pid]?.type !== 'gk').length;
+}
 
 /**
  * Linha (RN-69): estritamente por ordem de chegada, sem considerar estrelas nem posições.
@@ -13,6 +20,9 @@ export function addLatePlayer(state, snap) {
   return transact(state, (s) => {
     if (s.status === 'finished') throw new RuleError('Pelada encerrada.');
     if (s.active.includes(snap.id)) throw new RuleError(`${snap.name} já está participando.`);
+    if (snap.type !== 'gk' && lineInPlay(s) >= MAX_LINE_PLAYERS) {
+      throw new RuleError(`Limite de ${MAX_LINE_PLAYERS} jogadores de linha na pelada (5 times de 5). ${snap.name} não entrou; só entra se alguém sair.`);
+    }
     s.snapshot[snap.id] = clone(snap);
     s.active.push(snap.id);
     for (const r of s.removed) if (r.pid === snap.id) r.returned = true; // RN-73

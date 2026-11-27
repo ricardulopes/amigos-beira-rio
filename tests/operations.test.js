@@ -2,7 +2,7 @@
 import { suite, test, assert } from './harness.js';
 import { mkSession, pids, lateSnap } from './helpers.js';
 import {
-  addLatePlayer, removePlayer, removePlayers, togglePick, simulateTransfer, transferPlayers,
+  addLatePlayer, lineInPlay, MAX_LINE_PLAYERS, RuleError, removePlayer, removePlayers, togglePick, simulateTransfer, transferPlayers,
   validate, registerResult, isComplete, movePlayerInOrder, moveGoalkeeper, playerStats, linePositions, positionOf,
 } from '../src/domain/index.js';
 import { createStore } from '../src/storage/storage.js';
@@ -13,27 +13,27 @@ import { shareText } from '../src/domain/index.js';
 const byPos = (s, tid) => linePositions(s.teams[tid]).map((x) => x.pid);
 
 suite('Atrasados — seção 11', () => {
-  test('23 jogadores (4 completos + 1 com 3): 4 atrasados completam e abrem nova equipe', () => {
-    let s = mkSession([5, 5, 5, 5, 3]);
-    const before = JSON.stringify([pids(s, 't1'), pids(s, 't2'), pids(s, 't3'), pids(s, 't4')]);
-    const t5 = byPos(s, 't5');
+  test('18 jogadores (3 completos + 1 com 3): 4 atrasados completam e abrem nova equipe', () => {
+    let s = mkSession([5, 5, 5, 3]); // RN-150: com 5 por time, cabem no máximo 25 de linha
+    const before = JSON.stringify([pids(s, 't1'), pids(s, 't2'), pids(s, 't3')]);
+    const t4 = byPos(s, 't4');
     for (const id of ['A1', 'A2', 'A3', 'A4']) s = addLatePlayer(s, lateSnap(id)).state;
-    assert.deepEqual(byPos(s, 't5'), [...t5, 'A1', 'A2'], 'dois primeiros ocupam as posições 4 e 5 do t5');
-    assert.ok(isComplete(s, s.teams.t5));
-    assert.deepEqual(byPos(s, 't6'), ['A3', 'A4'], 'seguintes abrem nova equipe nas posições 1 e 2');
-    assert.equal(before, JSON.stringify([pids(s, 't1'), pids(s, 't2'), pids(s, 't3'), pids(s, 't4')]), 'times existentes intactos');
+    assert.deepEqual(byPos(s, 't4'), [...t4, 'A1', 'A2'], 'dois primeiros ocupam as posições 4 e 5 do t4');
+    assert.ok(isComplete(s, s.teams.t4));
+    assert.deepEqual(byPos(s, 't5'), ['A3', 'A4'], 'seguintes abrem nova equipe nas posições 1 e 2');
+    assert.equal(before, JSON.stringify([pids(s, 't1'), pids(s, 't2'), pids(s, 't3')]), 'times existentes intactos');
     assert.deepEqual(s.arrivals.map((a) => a.order), [1, 2, 3, 4]);
     s = addLatePlayer(s, lateSnap('A5')).state;
-    assert.deepEqual(byPos(s, 't6'), ['A3', 'A4', 'A5'], 'continua completando a equipe atual (posição 3)');
+    assert.deepEqual(byPos(s, 't5'), ['A3', 'A4', 'A5'], 'continua completando a equipe atual (posição 3)');
   });
 
-  test('Pelada em andamento: Time 5 com pos. 1–2 recebe atrasados nas pos. 3, 4, 5, por ordem de chegada; o 4º abre o Time 6', () => {
-    // pelada ao vivo: Time 1 x Time 2 em campo; fila PRO Time 3, RE Time 4, Time 5 em formação (pos. 1 e 2)
-    let s = mkSession([5, 5, 5, 5, 2]);
+  test('Pelada em andamento: Time 4 com pos. 1–2 recebe atrasados nas pos. 3, 4, 5, por ordem de chegada; o 4º abre o Time 5', () => {
+    // pelada ao vivo: Time 1 x Time 2 em campo; fila PRO Time 3, Time 4 em formação (pos. 1 e 2)
+    let s = mkSession([5, 5, 5, 2]);
     assert.equal(s.status, 'live');
-    assert.equal(s.queue[s.queue.length - 1], 't5');
-    const t5 = byPos(s, 't5');
-    const others = JSON.stringify(Object.values(s.teams).filter((t) => t.id !== 't5').map((t) => byPos(s, t.id)));
+    assert.equal(s.queue[s.queue.length - 1], 't4');
+    const t4 = byPos(s, 't4');
+    const others = JSON.stringify(Object.values(s.teams).filter((t) => t.id !== 't4').map((t) => byPos(s, t.id)));
     // atrasados com estrelas/posições "desequilibradas": a ordem de chegada é a única regra
     const arrivals = [
       lateSnap('C1', { stars: 3, positions: ['A'] }),
@@ -47,22 +47,41 @@ suite('Atrasados — seção 11', () => {
       s = r.state;
       msgs.push(r.message);
     }
-    assert.equal(positionOf(s.teams.t5, t5[0]), 1, 'quem estava na posição 1 continua na 1');
-    assert.equal(positionOf(s.teams.t5, t5[1]), 2, 'quem estava na posição 2 continua na 2');
-    assert.equal(positionOf(s.teams.t5, 'C1'), 3, '1º atrasado → posição 3');
-    assert.equal(positionOf(s.teams.t5, 'C2'), 4, '2º atrasado → posição 4');
-    assert.equal(positionOf(s.teams.t5, 'C3'), 5, '3º atrasado → posição 5');
-    assert.ok(isComplete(s, s.teams.t5));
-    const t6 = s.queue[s.queue.length - 1];
-    assert.equal(t6, 't6');
-    assert.equal(positionOf(s.teams.t6, 'C4'), 1, '4º atrasado abre o Time 6 na posição 1');
+    assert.equal(positionOf(s.teams.t4, t4[0]), 1, 'quem estava na posição 1 continua na 1');
+    assert.equal(positionOf(s.teams.t4, t4[1]), 2, 'quem estava na posição 2 continua na 2');
+    assert.equal(positionOf(s.teams.t4, 'C1'), 3, '1º atrasado → posição 3');
+    assert.equal(positionOf(s.teams.t4, 'C2'), 4, '2º atrasado → posição 4');
+    assert.equal(positionOf(s.teams.t4, 'C3'), 5, '3º atrasado → posição 5');
+    assert.ok(isComplete(s, s.teams.t4));
+    const t5 = s.queue[s.queue.length - 1];
+    assert.equal(t5, 't5');
+    assert.equal(positionOf(s.teams.t5, 'C4'), 1, '4º atrasado abre o Time 5 na posição 1');
     assert.equal(
-      JSON.stringify(Object.values(s.teams).filter((t) => !['t5', 't6'].includes(t.id)).map((t) => byPos(s, t.id))),
+      JSON.stringify(Object.values(s.teams).filter((t) => !['t4', 't5'].includes(t.id)).map((t) => byPos(s, t.id))),
       others,
       'nenhuma outra equipe foi reorganizada',
     );
-    assert.ok(msgs[0].includes('ocupou a posição 3 do Time 5'), msgs[0]);
-    assert.ok(msgs[3].includes('abriu o Time 6') && msgs[3].includes('posição 1'), msgs[3]);
+    assert.ok(msgs[0].includes('ocupou a posição 3 do Time 4'), msgs[0]);
+    assert.ok(msgs[3].includes('abriu o Time 5') && msgs[3].includes('posição 1'), msgs[3]);
+  });
+
+  test('RN-150: atrasado de linha não passa de 25 na pelada; goleiro passa; retirada libera a vaga', () => {
+    let s = mkSession([5, 5, 5, 5, 3], { goalkeepers: 2 });
+    assert.equal(lineInPlay(s), 23);
+    s = addLatePlayer(s, lateSnap('Z1')).state;
+    s = addLatePlayer(s, lateSnap('Z2')).state;
+    assert.equal(lineInPlay(s), MAX_LINE_PLAYERS);
+    const before = JSON.stringify(s);
+    assert.throws(() => addLatePlayer(s, lateSnap('Z3')), /Limite de 25 jogadores de linha/);
+    try { addLatePlayer(s, lateSnap('Z3')); } catch (e) { assert.ok(e instanceof RuleError); }
+    assert.equal(JSON.stringify(s), before, 'estado intacto após a recusa');
+    assert.equal(s.arrivals.length, 2, 'a recusa não conta como chegada');
+    s = addLatePlayer(s, lateSnap('GZ', { type: 'gk', positions: [] })).state;
+    assert.ok(s.active.includes('GZ'), 'goleiro não conta no limite');
+    s = removePlayer(s, 'Z1', 'injury').state;
+    assert.equal(lineInPlay(s), 24, 'retirado libera a vaga');
+    s = addLatePlayer(s, lateSnap('Z3')).state;
+    assert.equal(lineInPlay(s), 25);
   });
 
   test('Atrasado já participando é rejeitado', () => {

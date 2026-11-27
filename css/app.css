@@ -476,6 +476,34 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .call-pay { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 40px; }
 .pay-btn { min-height: 44px; min-width: 64px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--text); font-weight: 700; font-size: 14px; cursor: pointer; }
 .pay-btn.on { background: var(--abr-blue); border-color: var(--abr-blue); color: #fff; box-shadow: inset 0 -3px 0 var(--abr-yellow); }
+/* Chamada em duas colunas: lista (75%) + painel fixo de selecionados (25%) com rolagem própria */
+.call-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 8px; align-items: start; }
+.call-main { min-width: 0; }
+.call-main .row { gap: 8px; padding: 10px 8px; }
+.call-main .call-pay { padding-left: 0; gap: 4px; }
+.call-main .pay-btn { min-width: 0; padding: 0 9px; font-size: 13px; }
+.call-side {
+  position: sticky; top: calc(env(safe-area-inset-top) + 72px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - 72px - var(--tabbar-h) - 84px - env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain; min-width: 0;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 6px;
+  font-size: 13px; scrollbar-width: thin;
+}
+.side-count { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); line-height: 1.25; margin-bottom: 6px; text-align: center; }
+.side-count b { display: block; font-size: 17px; color: var(--brand-fg); }
+.side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.side-pick {
+  display: block; width: 100%; min-height: 44px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.side-pick:active { background: #FDECEC; color: var(--danger); border-color: var(--danger); }
+/* RN-150: linha lotada (25) — quem não está marcado fica esmaecido; acima do limite, contador em vermelho */
+.row.locked { opacity: .45; }
+.side-count.full b { color: var(--warn); }
+.side-count.over b { color: var(--danger); }
+.limit-note { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--warn); }
+.side-empty, .side-hint { margin: 4px 0 0; font-size: 11px; color: var(--muted); text-align: center; }
 .pay-pending { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 
 /* RN-140: fechamento de caixa */

@@ -5,6 +5,7 @@ import {
   isValidStars, sumStars, mean, median, range, formatStars, starsText,
   planParticipation, goalkeeperNote, toleranceInfo, clampLinePerTeam, clampTolerance, clampTransferQty, prepareDraw, defaultTitle,
   drawHint, advantageStatus, registerResult, balanceSummary, teamExitGroups, gamesSummary,
+  lineSelectedCount, lineLimitStatus, toggleCallSelection, selectForCall, selectAllLine, MAX_LINE_PLAYERS,
   playerDraft, togglePosition, RuleError, linePositions, positionOf, outGallery, drawLineup, redraw, startSession, finishSession, historyRanking, rankingSessions, gameBoard, createSession, kickoffTime, clockOf, resolveFinishTime, KICKOFF_DELAY_MIN, redrawNeedsConfirm, REDRAW_CONFIRM_TEXT, finishConfirmation,
 } from '../src/domain/index.js';
 
@@ -117,6 +118,42 @@ suite('Preparação da pelada (setup.js)', () => {
     } catch (e) {
       assert.ok(e instanceof RuleError);
     }
+  });
+
+  test('RN-150: no máximo 25 de linha na chamada; goleiros não contam; desmarcar sempre pode', () => {
+    const many = [];
+    for (let i = 0; i < 30; i++) many.push({ id: `m${i}`, name: `M${i}`, stars: 2, type: 'line', positions: ['M'] });
+    many.push({ id: 'gk', name: 'GK', stars: 2, type: 'gk', positions: [] });
+    let sel = [];
+    for (let i = 0; i < 25; i++) sel = toggleCallSelection(many, sel, `m${i}`);
+    assert.equal(sel.length, 25);
+    assert.deepEqual(lineLimitStatus(many, sel), { count: 25, limit: MAX_LINE_PLAYERS, full: true, over: false });
+    const before = [...sel];
+    assert.throws(() => toggleCallSelection(many, sel, 'm25'), /Limite de 25/);
+    assert.deepEqual(sel, before, 'a lista recebida não é alterada');
+    try { selectForCall(many, sel, 'm26'); } catch (e) { assert.ok(e instanceof RuleError); }
+    sel = toggleCallSelection(many, sel, 'gk');
+    assert.equal(lineSelectedCount(many, sel), 25, 'goleiro marca mesmo com a linha lotada');
+    sel = toggleCallSelection(many, sel, 'm0');
+    assert.ok(!sel.includes('m0'), 'desmarcar com a linha lotada');
+    sel = toggleCallSelection(many, sel, 'm25');
+    assert.equal(lineSelectedCount(many, sel), 25, 'liberou vaga, marca outro');
+    assert.deepEqual(selectForCall(many, sel, 'm25'), sel, 'marcar quem já está marcado não duplica');
+  });
+
+  test('RN-150: "Todos" respeita o limite e o sorteio recusa mais de 25 de linha', () => {
+    const few = players.slice(0, 21).concat(players.filter((p) => p.type === 'gk'));
+    const all = selectAllLine(few, ['g1']);
+    assert.equal(lineSelectedCount(few, all), 21);
+    assert.ok(all.includes('g1') && !all.includes('g0'), 'mantém só os goleiros já marcados');
+    const many = [];
+    for (let i = 0; i < 26; i++) many.push({ id: `m${i}`, name: `M${i}`, stars: 2, type: 'line', positions: ['M'] });
+    assert.throws(() => selectAllLine(many, []), /limite é 25/);
+    // seleção acima do limite vinda de outro aparelho / versão antiga: o sorteio não passa
+    assert.ok(lineLimitStatus(many, many.map((p) => p.id)).over);
+    assert.throws(() => prepareDraw({ players: many, selectedIds: many.map((p) => p.id), config: { linePerTeam: 5 } }), /Desmarque 1/);
+    const ok = prepareDraw({ players: many, selectedIds: many.slice(0, 25).map((p) => p.id), config: { linePerTeam: 5 }, seed: 1 });
+    assert.equal(ok.draw.teams.length, 5);
   });
 
   test('Título padrão usa o nome do grupo e o dia da semana', () => {

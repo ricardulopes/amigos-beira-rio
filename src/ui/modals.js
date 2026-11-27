@@ -4,7 +4,7 @@ import { esc, fmt, stars, roleBadge, positionsBadges, starPicker, posBadge, vest
 import {
   ROLE_NAMES, REMOVAL_REASONS, filterPlayers, allTeamsInOrder, queueLabel, simulateTransfer, teamStats, linePositions, PIN_RULES, ADMIN_ACTIONS, rosterPlanSummary,
   vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord,
-  usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText,
+  usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText, lineInPlay, MAX_LINE_PLAYERS,
 } from '../domain/index.js';
 import { pixBlock } from './views.js';
 
@@ -336,11 +336,14 @@ function resultModal(s, m) {
 
 function lateModal(s, m) {
   const avail = filterPlayers(app.db.players, { query: m.query || '' }).filter((p) => !s.active.includes(p.id));
+  const inPlay = lineInPlay(s); // RN-150: até 25 de linha na pelada (goleiros não contam)
+  const lineFull = inPlay >= MAX_LINE_PLAYERS;
   const body = `
-    <p class="muted small">Entram estritamente por ordem de chegada, sem considerar estrelas ou posições: cada um ocupa a próxima posição livre da última equipe da fila (se ela tem as posições 1 e 2, o próximo entra na 3); equipe completa abre outra na posição 1. ${s.arrivals.length} atrasado(s) até agora.</p>
+    <p class="muted small">Entram estritamente por ordem de chegada, sem considerar estrelas ou posições: cada um ocupa a próxima posição livre da última equipe da fila (se ela tem as posições 1 e 2, o próximo entra na 3); equipe completa abre outra na posição 1. ${s.arrivals.length} atrasado(s) até agora. Linha na pelada: <b>${inPlay}/${MAX_LINE_PLAYERS}</b>.</p>
+    ${lineFull ? `<div class="alert warn">Limite de ${MAX_LINE_PLAYERS} de linha atingido. Atrasado de linha só entra se alguém for retirado; goleiro pode entrar.</div>` : ''}
     <input id="m-late-q" class="search" type="search" placeholder="Buscar jogador cadastrado" data-input="m:query" value="${esc(m.query || '')}" autocomplete="off">
     <ul class="list">
-      ${avail.map((p) => `<li class="row" data-act="late-add" data-id="${p.id}"><div class="grow"><div class="name">${esc(p.name)}</div><div class="badges">${positionsBadges(p)}</div></div>${stars(p.stars)}<span class="btn small primary">Chegou</span></li>`).join('') || '<li class="empty-row">Nenhum jogador disponível.</li>'}
+      ${avail.map((p) => `<li class="row ${lineFull && p.type !== 'gk' ? 'locked' : ''}" data-act="late-add" data-id="${p.id}"><div class="grow"><div class="name">${esc(p.name)}</div><div class="badges">${positionsBadges(p)}</div></div>${stars(p.stars)}<span class="btn small primary">Chegou</span></li>`).join('') || '<li class="empty-row">Nenhum jogador disponível.</li>'}
     </ul>`;
   return shell('Adicionar jogador atrasado', body, `<button class="btn wide" data-act="late-new">+ Cadastrar novo jogador</button>`, 'tall');
 }

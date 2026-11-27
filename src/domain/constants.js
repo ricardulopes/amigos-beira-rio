@@ -10,6 +10,8 @@ export const MIN_LINE_PER_TEAM = 2;
 export const MAX_LINE_PER_TEAM = 15;
 export const DEFAULT_LINE_PER_TEAM = 5;
 export const DEFAULT_TOLERANCE_MIN = 10;
+/** RN-150: máximo de jogadores de linha marcados na chamada (a pelada joga com no máximo 5 times de 5). */
+export const MAX_LINE_PLAYERS = 25;
 
 // Composição tática preferencial (Defesa, Meio, Ataque) por nº de jogadores de linha.
 export const FORMATIONS = {

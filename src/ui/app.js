@@ -8,7 +8,7 @@ import {
   validatePlayer, snapshotPlayer, playerDraft, togglePosition, prepareDraw, clampLinePerTeam, clampTolerance, clampTransferQty,
   createSession, redraw, startSession, finishSession, clockOf, redrawNeedsConfirm, REDRAW_CONFIRM_TEXT, finishConfirmation, analyzeResult, registerResult, addLatePlayer, removePlayer, removePlayers, togglePick,
   transferPlayers, movePlayerInOrder, swapPlayers, moveGoalkeeper, moveGoalkeeperInLineup, setPermanence, RuleError,
-  goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperLineup,
+  goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperLineup, toggleCallSelection, selectForCall, selectAllLine,
   shareText, validatePinFormat, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary,
   rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
@@ -32,7 +32,9 @@ function render() {
 
   const html = view() + tabbar() + renderModal() + (app.ui.toast ? `<div id="toast" class="toast ${app.ui.toast.kind}" role="status">${esc(app.ui.toast.text)}</div>` : '');
   if (patchRender(html)) return;
+  const innerScroll = [...root.querySelectorAll('[data-keep-scroll]')].map((n) => [n.id, n.scrollTop]);
   root.innerHTML = html;
+  for (const [id, top] of innerScroll) { const n = document.getElementById(id); if (n) n.scrollTop = top; }
   app.ui._anchor = null;
   document.body.classList.toggle('modal-open', !!app.ui.modal);
 
@@ -84,7 +86,11 @@ function patchRender(html) {
   for (const next of [...tpl.content.querySelectorAll('[data-patch]')]) {
     const cur = document.getElementById(next.id);
     if (!cur) return false;
-    if (cur.outerHTML !== next.outerHTML) cur.replaceWith(next);
+    if (cur.outerHTML !== next.outerHTML) {
+      const inner = cur.scrollTop; // regiões com rolagem própria (painel de selecionados) não voltam ao topo
+      cur.replaceWith(next);
+      if (inner) next.scrollTop = inner;
+    }
   }
   if (top !== null) {
     const now = document.getElementById(app.ui._anchor.id);
@@ -190,6 +196,18 @@ function withStars(before, after, then) {
   openModal('starsPin', { mode: 'enter', changes, pin: '', then, back: app.ui.modal });
 }
 
+/** Aplica uma nova seleção da chamada vinda do domínio; RuleError (ex.: limite RN-150) vira aviso e nada muda. */
+function callSelect(st, fn) {
+  try {
+    st.selected = fn();
+    return true;
+  } catch (e) {
+    if (!(e instanceof RuleError)) throw e;
+    toast(e.message, 'error', 5000);
+    return false;
+  }
+}
+
 /** Grava o jogador validado (já liberado pela senha master, se o nível mudou). */
 function commitPlayer(m, p) {
   const existing = app.db.players.find((x) => x.id === p.id);
@@ -197,7 +215,7 @@ function commitPlayer(m, p) {
   else app.db.players.push(p);
   if (m.select) {
     const st = setupState();
-    if (!st.selected.includes(p.id)) st.selected.push(p.id);
+    callSelect(st, () => selectForCall(app.db.players, st.selected, p.id)); // RN-150: lotado = cadastra sem marcar
   }
   save();
   app.ui.modal = null;
@@ -474,18 +492,16 @@ const actions = {
   // ---------- seleção / configuração
   'setup-toggle': (d) => {
     const st = setupState();
-    const i = st.selected.indexOf(d.id);
-    if (i >= 0) st.selected.splice(i, 1);
-    else st.selected.push(d.id);
+    // RN-150: marcar além de 25 de linha é recusado pelo domínio (mensagem amigável, nada muda)
+    if (!callSelect(st, () => toggleCallSelection(app.db.players, st.selected, d.id))) return;
     if (st.payments) st.payments = keepCallPayments(st.payments, st.selected);
     save();
     render();
   },
   'setup-all': () => {
     const st = setupState();
-    // RN-134: "Todos" marca só a linha; goleiros são chamados na janela do sorteio
-    const gks = st.selected.filter((id) => app.db.players.find((p) => p.id === id)?.type === 'gk');
-    st.selected = [...app.db.players.filter((p) => p.type === 'line').map((p) => p.id), ...gks];
+    // RN-134: "Todos" marca só a linha; goleiros são chamados na janela do sorteio. RN-150: até 25 de linha.
+    if (!callSelect(st, () => selectAllLine(app.db.players, st.selected))) return;
     save();
     render();
   },

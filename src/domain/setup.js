@@ -1,6 +1,6 @@
 // Preparação da pelada (PRD seções 3, 4 e 7): plano de equipes, goleiros, tolerância,
 // limites de configuração e montagem dos dados do sorteio a partir da seleção de presentes.
-import { MIN_LINE_PER_TEAM, MAX_LINE_PER_TEAM, DEFAULT_LINE_PER_TEAM, DEFAULT_TOLERANCE_MIN } from './constants.js';
+import { MIN_LINE_PER_TEAM, MAX_LINE_PER_TEAM, DEFAULT_LINE_PER_TEAM, DEFAULT_TOLERANCE_MIN, MAX_LINE_PLAYERS } from './constants.js';
 import { snapshotPlayer } from './players.js';
 import { drawTeams, planTeamSizes } from './draw.js';
 import { RuleError } from './session.js';
@@ -92,6 +92,49 @@ export function goalkeeperNote(gkCount, teamCount) {
   return `Um goleiro para cada time; ${gkCount - teamCount} aguarda(m) time.`;
 }
 
+// ------------------------------------------------------------------ RN-150: limite de 25 de linha na chamada
+
+const LIMIT_MSG = `Limite de ${MAX_LINE_PLAYERS} jogadores de linha (5 times de 5). Desmarque alguém antes de marcar outro.`;
+
+/** Quantos jogadores de linha (existentes no cadastro) estão marcados. */
+export function lineSelectedCount(players, selectedIds) {
+  const line = new Set(players.filter((p) => p.type === 'line').map((p) => p.id));
+  return new Set(selectedIds.filter((id) => line.has(id))).size;
+}
+
+/** Situação do limite para a tela: marcados, limite, se lotou e se passou (ex.: seleção vinda de outro aparelho). */
+export function lineLimitStatus(players, selectedIds) {
+  const count = lineSelectedCount(players, selectedIds);
+  return { count, limit: MAX_LINE_PLAYERS, full: count >= MAX_LINE_PLAYERS, over: count > MAX_LINE_PLAYERS };
+}
+
+/**
+ * Marca ou desmarca um atleta na chamada (RN-08, RN-150). Desmarcar sempre pode; marcar jogador de linha além do
+ * limite lança RuleError. Goleiros não contam no limite. Puro: devolve uma lista nova.
+ */
+export function toggleCallSelection(players, selectedIds, pid) {
+  if (selectedIds.includes(pid)) return selectedIds.filter((id) => id !== pid);
+  return selectForCall(players, selectedIds, pid);
+}
+
+/** Marca um atleta (sem desmarcar se já estiver marcado). Lança RuleError se lotar a linha (RN-150). */
+export function selectForCall(players, selectedIds, pid) {
+  if (selectedIds.includes(pid)) return [...selectedIds];
+  const p = players.find((x) => x.id === pid);
+  if (p?.type === 'line' && lineSelectedCount(players, selectedIds) >= MAX_LINE_PLAYERS) throw new RuleError(LIMIT_MSG);
+  return [...selectedIds, pid];
+}
+
+/** "Todos": marca toda a linha cadastrada, mantendo os goleiros marcados. Recusa se passar do limite (RN-150). */
+export function selectAllLine(players, selectedIds) {
+  const line = players.filter((p) => p.type === 'line').map((p) => p.id);
+  if (line.length > MAX_LINE_PLAYERS) {
+    throw new RuleError(`Há ${line.length} jogadores de linha cadastrados e o limite é ${MAX_LINE_PLAYERS}. Marque um a um quem está presente.`);
+  }
+  const gk = new Set(players.filter((p) => p.type === 'gk').map((p) => p.id));
+  return [...line, ...selectedIds.filter((id) => gk.has(id))];
+}
+
 /**
  * Horário recomendado para o sorteio: horário combinado + tolerância (RN-11). Apenas informativo.
  * @param {string} scheduled 'HH:MM' (vazio = sem horário)
@@ -118,6 +161,9 @@ export function defaultTitle(groupName, date = new Date()) {
 export function prepareDraw({ players, selectedIds, config, settings = {}, seed, gkOrder = [] }) {
   const plan = planParticipation(players, selectedIds, config, gkOrder);
   if (!plan.lineCount) throw new RuleError('Selecione jogadores de linha.');
+  if (plan.lineCount > MAX_LINE_PLAYERS) {
+    throw new RuleError(`São ${plan.lineCount} jogadores de linha marcados; o limite é ${MAX_LINE_PLAYERS}. Desmarque ${plan.lineCount - MAX_LINE_PLAYERS} antes de sortear.`);
+  }
   const finalConfig = {
     ...config,
     // RN-134: as opções "sortear com/sem goleiros" e "só é completa com goleiro" saíram; goleiros sempre pela fila.
