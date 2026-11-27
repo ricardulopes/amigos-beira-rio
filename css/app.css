@@ -36,6 +36,8 @@
   --radius: 14px;
   --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 14px rgb(0 43 127 / 7%);
   --tabbar-h: 64px;
+  --topbar-h: 63px;  /* altura do cabeçalho sem a área segura (8 + 44 + 8 + borda 3) */
+  --search-h: 58px;  /* barra de busca fixa da chamada (6 + 46 + 6) */
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -482,19 +484,27 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .call-main .row { gap: 8px; padding: 10px 8px; }
 .call-main .call-pay { padding-left: 0; gap: 4px; }
 .call-main .pay-btn { min-width: 0; padding: 0 9px; font-size: 13px; }
-.call-side {
-  position: sticky; top: calc(env(safe-area-inset-top) + 72px);
-  max-height: calc(100dvh - env(safe-area-inset-top) - 72px - var(--tabbar-h) - 84px - env(safe-area-inset-bottom));
-  overflow-y: auto; overscroll-behavior: contain; min-width: 0;
-  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 6px;
-  font-size: 13px; scrollbar-width: thin;
+/* Busca fixa logo abaixo do cabeçalho; o painel de selecionados gruda logo abaixo dela */
+.call-search {
+  --call-top: calc(env(safe-area-inset-top) + var(--topbar-h));
+  position: sticky; top: var(--call-top); z-index: 15;
+  margin: 0 -16px 8px; padding: 6px 16px; background: var(--bg); box-shadow: 0 4px 6px -4px rgb(0 0 0 / 18%);
 }
-.side-count { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); line-height: 1.25; margin-bottom: 6px; text-align: center; }
-.side-count b { display: block; font-size: 17px; color: var(--brand-fg); }
-.side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.call-side {
+  --side-top: calc(env(safe-area-inset-top) + var(--topbar-h) + var(--search-h) + 8px);
+  position: sticky; top: var(--side-top);
+  max-height: calc(100dvh - var(--side-top) - var(--tabbar-h) - 84px - env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain; min-width: 0;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 4px;
+  font-size: 12px; scrollbar-width: thin;
+}
+/* Painel compacto (~25% menor): mais nomes de relance, sem rolar */
+.side-count { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); line-height: 1.2; margin-bottom: 4px; text-align: center; }
+.side-count b { display: block; font-size: 14px; color: var(--brand-fg); }
+.side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .side-pick {
-  display: block; width: 100%; min-height: 44px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; text-align: left;
+  display: block; width: 100%; min-height: 33px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px; line-height: 1.2; font-weight: 700; text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
 .side-pick:active { background: #FDECEC; color: var(--danger); border-color: var(--danger); }

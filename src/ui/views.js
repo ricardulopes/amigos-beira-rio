@@ -160,7 +160,7 @@ export function setupView() {
     ${lim.over ? `<div class="alert warn">${lim.count} de linha marcados: o limite é ${lim.limit}. Desmarque ${lim.count - lim.limit} para poder sortear.</div>`
       : lim.full ? `<p class="limit-note">Limite de ${lim.limit} de linha atingido. Para marcar outro, desmarque alguém.</p>` : ''}</div>
 
-    <div class="list-head">
+    <div class="list-head call-search">
       <input id="ssearch" class="search" type="search" placeholder="Buscar presente" value="${esc(app.ui.setupQuery)}" data-input="ssearch" autocomplete="off">
       <button class="btn small ghost" data-act="setup-all">Todos</button>
       <button class="btn small ghost" data-act="setup-none">Limpar</button>
