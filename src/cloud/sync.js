@@ -8,7 +8,7 @@ import {
   stateFingerprint, isOwnLostWrite, stableStringify,
 } from './diff.js';
 
-const K = { outbox: 'pelada.outbox', versions: 'pelada.versions', token: 'pelada.admin.token' };
+const K = { outbox: 'pelada.outbox', versions: 'pelada.versions', token: 'pelada.admin.token', stars: 'pelada.admin.stars' };
 const RETRY_MS = 20000;
 
 const read = (k, fallback) => {
@@ -81,6 +81,11 @@ function rpcError(error) {
     status({ needLogin: outboxSize(ob) > 0 });
     return new Error('O acesso de administrador expirou. Entre com o PIN de novo.');
   }
+  if (/STARS_LOCKED/.test(msg)) {
+    const err = new Error('Estrelas bloqueadas: só a senha master de estrelas pode definir ou alterar o nível dos atletas.');
+    err.starsLocked = true;
+    return err;
+  }
   if (/Failed to fetch|NetworkError|network|fetch failed|Load failed/i.test(msg)) return new Error('Sem conexão com a nuvem. Tente de novo com sinal.');
   if (/function .* does not exist|Could not find the function|relation .* does not exist|schema cache/i.test(msg)) {
     return new Error('O banco na nuvem ainda não foi configurado (rode supabase/schema.sql no Supabase).');
@@ -108,6 +113,7 @@ export async function login(pin) {
 export async function logout() {
   const t = adminSession();
   write(K.token, null);
+  write(K.stars, null);
   status();
   if (t) rpc('admin_logout', { p_token: t.token }).catch(() => {});
 }
@@ -116,6 +122,51 @@ export async function changePin(newPin) {
   const t = adminSession();
   if (!t) throw new Error('Entre com o PIN atual primeiro.');
   await rpc('admin_change_pin', { p_token: t.token, p_new_pin: newPin });
+}
+
+// ------------------------------------------------------------------ senha master de estrelas (RN-149)
+
+/** Desbloqueio de estrelas guardado só até a alteração subir: { token, expiresAt } ou null. */
+function starsSession() {
+  const t = read(K.stars, null);
+  return t && t.token && Date.parse(t.expiresAt) > Date.now() ? t : null;
+}
+
+/** Confere a senha master de estrelas no servidor (precisa de internet e do acesso de admin). */
+export async function unlockStars(pin) {
+  const t = adminSession();
+  if (!t) throw new Error('Entre com o PIN mestre primeiro.');
+  const res = await rpc('admin_stars_unlock', { p_token: t.token, p_pin: pin });
+  if (!res?.ok) throw new Error(res?.message || 'Senha master de estrelas incorreta.');
+  write(K.stars, { token: res.token, expiresAt: res.expires_at });
+}
+
+/** Troca a senha master de estrelas: pede a senha atual (desbloqueio) e grava a nova. */
+export async function changeStarsPin(currentPin, newPin) {
+  await unlockStars(currentPin);
+  const t = adminSession();
+  const s = starsSession();
+  try {
+    await rpc('admin_change_stars_pin', { p_token: t.token, p_stars_token: s.token, p_new_pin: newPin });
+  } finally {
+    write(K.stars, null);
+  }
+}
+
+function lockStars() {
+  const t = adminSession();
+  const s = starsSession();
+  write(K.stars, null);
+  if (t && s) rpc('admin_stars_lock', { p_token: t.token, p_stars_token: s.token }).catch(() => {});
+}
+
+/** O servidor recusou estrelas sem a senha master: descarta o envio e volta o cadastro ao da nuvem. */
+async function revertPlayers(message) {
+  ob.players = [];
+  persistQueue();
+  const { data, error } = await client.from('players').select('*').order('name');
+  if (!error && data) applyRemote((db) => { db.players = data.map(rowToPlayer); });
+  hooks.onConflict?.(`${message} O cadastro voltou ao que está na nuvem.`);
 }
 
 // ------------------------------------------------------------------ gravação local → fila
@@ -172,13 +223,30 @@ export async function flush() {
     if (ob.players.length) {
       const sent = db.players.filter((p) => ob.players.includes(p.id));
       const sentJson = new Map(sent.map((p) => [p.id, JSON.stringify(p)]));
-      await rpc('admin_upsert_players', { p_token: t.token, p_players: sent.map(playerToRow) });
-      const now = hooks.getDb();
-      ob.players = ob.players.filter((id) => {
-        const cur = now.players.find((p) => p.id === id);
-        return cur && sentJson.has(id) && sentJson.get(id) !== JSON.stringify(cur);
-      });
-      persistQueue();
+      let ok = true;
+      try {
+        const args = { p_token: t.token, p_players: sent.map(playerToRow) };
+        const res = await client.rpc('admin_upsert_players', { ...args, p_stars_token: starsSession()?.token ?? null });
+        if (res.error) {
+          // schema.sql ainda não atualizado no Supabase: grava como antes (o desbloqueio de estrelas nem existe lá).
+          if (!/function .* does not exist|Could not find the function|schema cache/i.test(res.error.message || '')) throw rpcError(res.error);
+          await rpc('admin_upsert_players', args);
+        }
+      } catch (e) {
+        if (!e.starsLocked) throw e;
+        ok = false;
+        write(K.stars, null);
+        await revertPlayers(e.message);
+      }
+      if (ok) {
+        const now = hooks.getDb();
+        ob.players = ob.players.filter((id) => {
+          const cur = now.players.find((p) => p.id === id);
+          return cur && sentJson.has(id) && sentJson.get(id) !== JSON.stringify(cur);
+        });
+        persistQueue();
+        if (!ob.players.length && starsSession()) lockStars(); // nível já subiu: fecha o desbloqueio
+      }
     }
     for (const id of [...ob.peladasDeleted]) {
       await rpc('admin_delete_pelada', { p_token: t.token, p_id: id });

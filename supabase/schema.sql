@@ -7,6 +7,12 @@
 --
 --     select public.set_master_pin('SEU_PIN_AQUI');   -- 4 a 8 números
 --
+-- E a SENHA MASTER DE ESTRELAS (RN-149), diferente do PIN mestre, também numa consulta separada:
+--
+--     select public.set_stars_pin('OUTRA_SENHA');     -- 4 a 8 números; só quem define o nível dos atletas
+--
+-- Sem ela definida, ninguém consegue cadastrar jogador novo nem mudar estrelas.
+--
 -- Segurança:
 --  * Qualquer pessoa com o app pode LER jogadores, peladas e ajustes (chave publicável).
 --  * Ninguém grava direto nas tabelas (RLS sem política de escrita). Toda gravação passa por funções
@@ -91,6 +97,18 @@ create table if not exists public.admin_tokens (
   expires_at  timestamptz not null
 );
 
+-- RN-149: senha master de estrelas (hash bcrypt) e seus desbloqueios curtos, ligados ao acesso de admin.
+alter table public.admin_secret add column if not exists stars_pin_hash     text;
+alter table public.admin_secret add column if not exists stars_failures     integer not null default 0;
+alter table public.admin_secret add column if not exists stars_locked_until timestamptz;
+
+create table if not exists public.admin_stars_tokens (
+  token        uuid primary key default gen_random_uuid(),
+  admin_token  uuid not null,
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null
+);
+
 -- ------------------------------------------------------------------------------------- RLS
 
 alter table public.players      enable row level security;
@@ -98,6 +116,7 @@ alter table public.peladas      enable row level security;
 alter table public.app_state    enable row level security;
 alter table public.admin_secret enable row level security;
 alter table public.admin_tokens enable row level security;
+alter table public.admin_stars_tokens enable row level security;
 
 drop policy if exists "leitura publica" on public.players;
 drop policy if exists "leitura publica" on public.peladas;
@@ -108,7 +127,7 @@ create policy "leitura publica" on public.app_state for select to anon, authenti
 
 -- Tabelas públicas: só leitura. Privadas: nada (sem política = nada passa, e sem permissão).
 revoke insert, update, delete, truncate on public.players, public.peladas, public.app_state from anon, authenticated;
-revoke all on public.admin_secret, public.admin_tokens from anon, authenticated;
+revoke all on public.admin_secret, public.admin_tokens, public.admin_stars_tokens from anon, authenticated;
 grant select on public.players, public.peladas, public.app_state, public.pelada_times, public.pelada_coletes to anon, authenticated;
 
 -- ------------------------------------------------------------------------------------- Realtime
@@ -176,6 +195,7 @@ end $$;
 
 create or replace function public.admin_logout(p_token uuid)
 returns void language sql security definer set search_path = public, extensions as $$
+  delete from admin_stars_tokens where admin_token = p_token;
   delete from admin_tokens where token = p_token;
 $$;
 
@@ -188,12 +208,102 @@ begin
   delete from admin_tokens where token <> p_token; -- outros aparelhos precisam entrar com o PIN novo
 end $$;
 
--- ------------------------------------------------------------------------------------- gravações do admin
+-- ------------------------------------------------------------------------------------- senha master de estrelas (RN-149)
 
-create or replace function public.admin_upsert_players(p_token uuid, p_players jsonb)
+-- Define/troca a senha master de estrelas. Só pelo SQL Editor. Derruba todos os desbloqueios de estrelas.
+create or replace function public.set_stars_pin(new_pin text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if new_pin is null or new_pin !~ '^\d{4,8}$' then raise exception 'A senha master de estrelas deve ter de 4 a 8 números.'; end if;
+  if exists (select 1 from admin_secret where id = 1 and pin_hash is not null and crypt(new_pin, pin_hash) = pin_hash) then
+    raise exception 'A senha master de estrelas não pode ser igual ao PIN mestre.';
+  end if;
+  insert into admin_secret (id, stars_pin_hash, stars_failures, stars_locked_until) values (1, crypt(new_pin, gen_salt('bf')), 0, null)
+  on conflict (id) do update set stars_pin_hash = excluded.stars_pin_hash, stars_failures = 0, stars_locked_until = null;
+  delete from admin_stars_tokens;
+end $$;
+
+-- Confere o desbloqueio de estrelas (precisa também do acesso de admin que o pediu); uso interno.
+create or replace function public._require_stars(p_token uuid, p_stars_token uuid)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform _require_admin(p_token);
+  if p_stars_token is null or not exists (
+    select 1 from admin_stars_tokens where token = p_stars_token and admin_token = p_token and expires_at > now()
+  ) then
+    raise exception 'STARS_LOCKED: só a senha master de estrelas pode definir ou alterar o nível dos atletas.';
+  end if;
+end $$;
+
+-- Desbloqueio com a senha master de estrelas (precisa já ser admin). Vale 30 min, só para a fila subir.
+-- Mesmo bloqueio progressivo do PIN mestre: 5 erros seguidos → 30 s, dobrando até 5 min.
+create or replace function public.admin_stars_unlock(p_token uuid, p_pin text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare
+  s admin_secret;
+  lock_s integer;
+  tok uuid;
+  exp timestamptz := now() + interval '30 minutes';
+begin
+  perform _require_admin(p_token);
+  select * into s from admin_secret where id = 1 for update;
+  if not found or s.stars_pin_hash is null then
+    return jsonb_build_object('ok', false, 'message', 'A senha master de estrelas ainda não foi definida no Supabase.');
+  end if;
+  if s.stars_locked_until is not null and s.stars_locked_until > now() then
+    return jsonb_build_object('ok', false, 'message',
+      format('Muitas tentativas erradas. Aguarde %s s.', ceil(extract(epoch from s.stars_locked_until - now()))::int));
+  end if;
+  if crypt(coalesce(p_pin, ''), s.stars_pin_hash) <> s.stars_pin_hash then
+    lock_s := case when s.stars_failures + 1 >= 5 then least(300, 30 * power(2, s.stars_failures + 1 - 5))::int end;
+    update admin_secret set stars_failures = s.stars_failures + 1,
+      stars_locked_until = case when lock_s is not null then now() + make_interval(secs => lock_s) end
+    where id = 1;
+    return jsonb_build_object('ok', false, 'message',
+      case when lock_s is not null then format('Senha master incorreta. Aguarde %s s para tentar de novo.', lock_s)
+           else format('Senha master incorreta. %s tentativa(s) antes de um bloqueio temporário.', 5 - (s.stars_failures + 1)) end);
+  end if;
+  update admin_secret set stars_failures = 0, stars_locked_until = null where id = 1;
+  delete from admin_stars_tokens where expires_at < now();
+  insert into admin_stars_tokens (admin_token, expires_at) values (p_token, exp) returning token into tok;
+  return jsonb_build_object('ok', true, 'token', tok, 'expires_at', exp);
+end $$;
+
+-- Encerra o desbloqueio assim que a alteração subiu (não fica aberto para o próximo admin do aparelho).
+create or replace function public.admin_stars_lock(p_token uuid, p_stars_token uuid)
+returns void language sql security definer set search_path = public, extensions as $$
+  delete from admin_stars_tokens where token = p_stars_token and admin_token = p_token;
+$$;
+
+create or replace function public.admin_change_stars_pin(p_token uuid, p_stars_token uuid, p_new_pin text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _require_stars(p_token, p_stars_token);
+  if p_new_pin is null or p_new_pin !~ '^\d{4,8}$' then raise exception 'A senha master de estrelas deve ter de 4 a 8 números.'; end if;
+  if exists (select 1 from admin_secret where id = 1 and pin_hash is not null and crypt(p_new_pin, pin_hash) = pin_hash) then
+    raise exception 'A senha master de estrelas não pode ser igual ao PIN mestre.';
+  end if;
+  update admin_secret set stars_pin_hash = crypt(p_new_pin, gen_salt('bf')), stars_failures = 0, stars_locked_until = null where id = 1;
+  delete from admin_stars_tokens;
+end $$;
+
+-- ------------------------------------------------------------------------------------- gravações do admin
+
+-- RN-149: a versão antiga (sem desbloqueio de estrelas) sai; app antigo cai nesta e não muda estrelas.
+drop function if exists public.admin_upsert_players(uuid, jsonb);
+
+create or replace function public.admin_upsert_players(p_token uuid, p_players jsonb, p_stars_token uuid default null)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _require_admin(p_token);
+  -- Jogador novo ou estrelas diferentes do que está no banco: só com a senha master de estrelas.
+  if exists (
+    select 1 from jsonb_array_elements(p_players) x
+    left join players p on p.id = x ->> 'id'
+    where p.id is null or p.stars <> (x ->> 'stars')::numeric
+  ) then
+    perform _require_stars(p_token, p_stars_token);
+  end if;
   insert into players (id, name, stars, type, positions, created_at, updated_at)
   select x ->> 'id', x ->> 'name', (x ->> 'stars')::numeric, x ->> 'type',
          coalesce(array(select jsonb_array_elements_text(x -> 'positions')), '{}'),
@@ -287,7 +397,12 @@ revoke all on function public._require_admin(uuid)                              
 revoke all on function public.admin_login(text)                                      from public;
 revoke all on function public.admin_logout(uuid)                                     from public;
 revoke all on function public.admin_change_pin(uuid, text)                           from public;
-revoke all on function public.admin_upsert_players(uuid, jsonb)                      from public;
+revoke all on function public.set_stars_pin(text)                                    from public, anon, authenticated;
+revoke all on function public._require_stars(uuid, uuid)                             from public, anon, authenticated;
+revoke all on function public.admin_stars_unlock(uuid, text)                         from public;
+revoke all on function public.admin_stars_lock(uuid, uuid)                           from public;
+revoke all on function public.admin_change_stars_pin(uuid, uuid, text)               from public;
+revoke all on function public.admin_upsert_players(uuid, jsonb, uuid)                from public;
 revoke all on function public.admin_delete_players(uuid, text[])                     from public;
 revoke all on function public.admin_save_pelada(uuid, jsonb, integer)                from public;
 revoke all on function public.admin_delete_pelada(uuid, text)                        from public;
@@ -297,7 +412,10 @@ revoke all on function public.admin_save_app_state_v2(uuid, jsonb, jsonb, text, 
 grant execute on function public.admin_login(text)                              to anon, authenticated;
 grant execute on function public.admin_logout(uuid)                             to anon, authenticated;
 grant execute on function public.admin_change_pin(uuid, text)                   to anon, authenticated;
-grant execute on function public.admin_upsert_players(uuid, jsonb)              to anon, authenticated;
+grant execute on function public.admin_stars_unlock(uuid, text)                 to anon, authenticated;
+grant execute on function public.admin_stars_lock(uuid, uuid)                   to anon, authenticated;
+grant execute on function public.admin_change_stars_pin(uuid, uuid, text)       to anon, authenticated;
+grant execute on function public.admin_upsert_players(uuid, jsonb, uuid)        to anon, authenticated;
 grant execute on function public.admin_delete_players(uuid, text[])             to anon, authenticated;
 grant execute on function public.admin_save_pelada(uuid, jsonb, integer)        to anon, authenticated;
 grant execute on function public.admin_delete_pelada(uuid, text)                to anon, authenticated;

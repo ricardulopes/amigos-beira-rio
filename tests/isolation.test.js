@@ -83,6 +83,31 @@ suite('Visitante só lê (RN-116)', () => {
   });
 });
 
+suite('Senha master de estrelas no servidor e no app (RN-149)', () => {
+  test('O banco recusa estrela nova/alterada sem o desbloqueio da senha master', async () => {
+    const sql = await readSource('../supabase/schema.sql');
+    const upsert = sql.match(/create or replace function public\.admin_upsert_players\([\s\S]*?end \$\$;/)?.[0] || '';
+    assert.ok(/p_stars_token uuid default null/.test(upsert), 'gravação de jogadores recebe o desbloqueio de estrelas');
+    assert.ok(/p\.id is null or p\.stars <> \(x ->> 'stars'\)::numeric/.test(upsert), 'novo ou estrela diferente é detectado');
+    assert.ok(upsert.indexOf('_require_stars') > 0 && upsert.indexOf('_require_stars') < upsert.indexOf('insert into players'), 'confere antes de gravar');
+    assert.ok(/drop function if exists public\.admin_upsert_players\(uuid, jsonb\);/.test(sql), 'versão antiga sem trava é apagada');
+    assert.ok(!/grant execute on function public\.admin_upsert_players\(uuid, jsonb\)\s/.test(sql));
+    const req = sql.match(/create or replace function public\._require_stars[\s\S]*?end \$\$;/)?.[0] || '';
+    assert.ok(/_require_admin\(p_token\)/.test(req) && /admin_token = p_token/.test(req), 'desbloqueio ligado ao acesso de admin');
+    assert.ok(/revoke all on function public\.set_stars_pin\(text\)\s+from public, anon, authenticated/.test(sql), 'senha só se define no SQL Editor');
+    assert.ok(/stars_pin_hash/.test(sql) && /crypt\(new_pin, gen_salt\('bf'\)\)/.test(sql), 'guardada só como hash bcrypt');
+  });
+
+  test('O app pede a senha master antes de salvar estrelas (cadastro, lista e backup)', async () => {
+    const code = stripComments(await readSource('../src/ui/app.js'));
+    const count = (code.match(/withStars\(app\.db\.players,/g) || []).length;
+    assert.ok(count >= 3, `cadastro, importação da lista e backup passam pela senha master (achei ${count})`);
+    assert.ok(!/'stars-pin-ok'|'stars-pin-change'/.test(code.match(/const FREE_ACTIONS = new Set\(\[[\s\S]*?\]\);/)[0]), 'não são ações livres');
+    const sync = stripComments(await readSource('../src/cloud/sync.js'));
+    assert.ok(/p_stars_token/.test(sync) && /admin_stars_unlock/.test(sync));
+  });
+});
+
 suite('Isolamento do domínio', () => {
   test('Nenhuma chave secreta do Supabase no app (só a publicável)', async () => {
     const code = await readSource('../src/cloud/config.js');

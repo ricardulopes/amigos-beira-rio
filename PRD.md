@@ -639,7 +639,7 @@ login ou senha, e toda alteração passa a exigir o PIN mestre (RN-116 reescrita
 - **RN-114 — Quem pode o quê.** Sem PIN qualquer pessoa **vê todas as abas**, compartilha e exporta
   backup, e **não altera nada** (RN-116). Todo o resto exige o PIN mestre: selecionar
   presentes e sortear, iniciar, resultados, atrasados, retiradas, transferências, ordem, trocas,
-  goleiros, coletes, permanência, desfazer, encerrar, cadastro, estrelas, posições de qualquer jogador,
+  goleiros, coletes, permanência, desfazer, encerrar, cadastro, estrelas (estas também com a senha master de estrelas, RN-149), posições de qualquer jogador,
   exclusões, importações, ajustes, excluir histórico e trocar o PIN. A regra vale no servidor: o banco não aceita
   gravação direta (RLS só de leitura) e as funções de gravação conferem o acesso de admin.
 - **RN-115 — Sem sinal e conflitos.** O aparelho mantém uma cópia local. Gravação de admin vai para
@@ -659,6 +659,26 @@ login ou senha, e toda alteração passa a exigir o PIN mestre (RN-116 reescrita
 - **RN-117 — Tempo real.** Mudanças feitas por qualquer admin aparecem nos outros aparelhos conectados na hora (Supabase Realtime), sem recarregar. Ao reconectar,
   o app baixa tudo de novo para não perder nada. Mudança pendente deste aparelho nunca é sobrescrita
   pelo que chega.
+- **RN-149 — Senha master de estrelas** *(2026-11-27)*. O nível dos atletas é um privilégio separado do PIN
+  mestre (que continua liberando a pelada do dia a dia: chamada, esteira, pagamentos, sorteio etc.). **Definir ou
+  alterar estrelas exige a senha master de estrelas**, exclusiva, diferente do PIN mestre:
+  (a) **o que pede a senha:** gravação do cadastro em que algum atleta **muda de nível** ou que **cria jogador
+  novo** (cadastro comum, atrasado, importação de lista e importação de backup). Decisão do dono em 2026-11-27:
+  cadastro novo também pede, para fechar a brecha de excluir e recadastrar com outro nível. Editar nome, tipo,
+  posições e excluir jogador seguem só com o PIN mestre. (b) **Como pede:** antes de salvar abre a janela
+  "Senha master de estrelas" com a lista do que muda ("Branco 2,5 → 3★", "Novato (novo) 3★"); cancelar volta ao
+  formulário sem gravar. A senha é pedida **a cada alteração** (não fica liberada no aparelho). (c) **Servidor:**
+  a senha fica só como hash bcrypt (`admin_secret.stars_pin_hash`), definida no SQL Editor
+  (`select set_stars_pin('…')`, sem acesso pelo app) ou trocada em Ajustes informando a atual; não pode ser igual ao
+  PIN mestre. `admin_stars_unlock` (exige o acesso de admin) devolve um desbloqueio de 30 min ligado àquele acesso,
+  usado só para a fila subir; o app o encerra (`admin_stars_lock`) assim que o cadastro sobe. `admin_upsert_players`
+  recusa (`STARS_LOCKED`) qualquer jogador novo ou estrela diferente da do banco sem esse desbloqueio — vale também
+  para versões antigas do app. Recusado, o aparelho descarta o envio e volta o cadastro ao da nuvem, com aviso.
+  Sem a senha definida no Supabase, ninguém cria jogador nem muda estrelas. 5 erros seguidos bloqueiam por 30 s,
+  dobrando até 5 min. (d) **Domínio:** `starsChanges` / `assertPlayersWrite` (`src/domain/admin.js`) descrevem a
+  mesma regra, testada (admin comum não altera; senha master altera). (e) **Limite conhecido:** as estrelas
+  congeladas dentro de uma pelada (`session.snapshot`, RN histórico imutável) vêm do cadastro e não são editáveis
+  pelo app; o servidor não inspeciona o JSON da pelada.
 
 **Chave do Supabase:** o app usa só a chave **publicável** (`src/cloud/config.js`), que permite ler e
 chamar as funções protegidas. A chave secreta nunca vai para o app (verificado em teste). Como não há
@@ -791,7 +811,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 207 testes)
+## 18. Testes automatizados (cobertura atual: 215 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -802,11 +822,11 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/draw.test.js` | Atribuição de função, planejamento de equipes, equilíbrio técnico e tático, equipe em formação, goleiros, ordem estratégica |
 | `tests/domain.test.js` | Cálculo de estrelas (validação, soma, média, mediana, amplitude, formatação), plano da pelada, aviso de goleiros, tolerância, limites, preparação do sorteio, dicas de empate, situação de vantagem, resumos |
 | `tests/cloud.test.js` | Visitante não grava (mudança sem admin é recusada e não entra na fila); banco unificado: diferenças entre versões, fila offline (sem duplicar, versão-base da primeira mudança, exclusões), pelada nova, mescla com a nuvem com e sem pendências, conversão de linhas |
-| `tests/admin.test.js` | Formato do PIN mestre, visitante só vê/compartilha/exporta × PIN mestre para qualquer alteração, sem código do jogador, acesso de 12 h; lista oficial embutida; leitura da lista em lote (formatos, "Felipe 2", erros), mesclar, X, jogador novo incompleto, ida e volta, substituir |
+| `tests/admin.test.js` | Senha master de estrelas (RN-149: admin comum não altera nível, senha master altera, cadastro novo e importações também pedem), formato do PIN mestre, visitante só vê/compartilha/exporta × PIN mestre para qualquer alteração, sem código do jogador, acesso de 12 h; lista oficial embutida; leitura da lista em lote (formatos, "Felipe 2", erros), mesclar, X, jogador novo incompleto, ida e volta, substituir |
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |
 | `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, lesão, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
-| `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
+| `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido
 à mão em 2026-11-19: login com PIN mestre, gravação de ajustes, Realtime entre duas conexões e recusa de

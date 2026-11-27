@@ -63,7 +63,8 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   balance.js     avisos de desequilíbrio
   stats.js       desempenho por jogador, resumo do sorteio, grupos de saída da equipe
   share.js       texto para WhatsApp
-  admin.js       permissões: visitante só lê × PIN mestre para qualquer alteração, formato do PIN
+  admin.js       permissões: visitante só lê × PIN mestre para qualquer alteração × senha master de estrelas
+                 (RN-149: `assertPlayersWrite`, `starsChanges`; nível novo/alterado só com ela), formato do PIN
   roster.js      importação da base em lote: leitura da lista, plano (criar/atualizar/excluir), aplicação
   finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix/modo teste
                  (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, reset (RN-118 a RN-128);
@@ -151,6 +152,8 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
   SQL liberada ao app deve se chamar `admin_*` e conferir o token (o teste verifica).
   Para pedir o PIN dentro de uma ação, use `withAdmin(acao, fn)` em `app.js`.
   Botão novo que altere cadastro/estrelas/posições ou apague dados deve usar esse caminho; rotina da pelada não.
+  Qualquer gravação do cadastro que crie jogador ou mude estrelas passa também por `withStars(antes, depois, fn)`
+  (senha master de estrelas, RN-149); o servidor recusa sem ela (`admin_upsert_players` + `_require_stars`).
 - Cores via variáveis CSS em `:root`, com variante escura em `prefers-color-scheme: dark`. Identidade ABR:
   Azul `#002B7F` (`--abr-blue`) e Amarelo `#FFD100` (`--abr-yellow`, sempre com texto azul/preto).
   Para texto na cor da marca use `--brand-fg` (vira amarelo no tema escuro). Colete: `vestIcon`/`vestTag` em `dom.js`.
@@ -160,7 +163,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 207 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 215 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

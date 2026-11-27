@@ -32,7 +32,9 @@ uma cópia para abrir sem sinal. **Ajustes → Exportar backup** continua dispon
    protegidas, liga o tempo real (Realtime) e carrega os 79 atletas da lista oficial.
 2. Numa consulta separada, defina o **PIN mestre** (4 a 8 números) — não salve o PIN em arquivo:
    `select public.set_master_pin('SEU_PIN');`
-3. Pronto: abra o app. Em **Ajustes → Banco na nuvem** deve aparecer "Conectado".
+3. Também numa consulta separada, defina a **senha master de estrelas** (4 a 8 números, diferente do PIN):
+   `select public.set_stars_pin('OUTRA_SENHA');` — só ela libera definir ou mudar o nível dos atletas.
+4. Pronto: abra o app. Em **Ajustes → Banco na nuvem** deve aparecer "Conectado".
 
 A conexão usa só a chave **publicável** do Supabase, gravada em `src/cloud/config.js` (ela é feita para
 ficar no app). **Não é preciso configurar variáveis de ambiente no Vercel**: o app não tem etapa de
@@ -68,7 +70,7 @@ O app mostra o colete (dupla-face) de cada equipe em campo:
   e exportar backup. Tocar num jogador mostra a ficha dele, sem edição.
 - **Administradores** entram com o **PIN mestre** único da ABR (botão 🔒 em Jogadores ou Ajustes; precisa
   de internet). O acesso dura 12 horas no aparelho, inclusive sem sinal no campo. Só eles alteram
-  qualquer coisa: cadastrar e excluir jogadores, estrelas, posições, presentes, sorteio, iniciar e
+  qualquer coisa: cadastrar e excluir jogadores, posições, presentes, sorteio, iniciar e
   encerrar a pelada, resultados, coletes, atrasados, lesões, ajustes e importações.
 - **Atualizar o banco:** se o `supabase/schema.sql` já foi rodado numa versão anterior, rode-o de novo
   (ele remove o antigo código do jogador; o PIN mestre e os dados continuam).
@@ -76,6 +78,24 @@ O app mostra o colete (dupla-face) de cada equipe em campo:
   sozinhas quando o sinal voltar. Se outro admin mexeu na mesma pelada antes, vale a versão dele e você
   é avisado.
 - **Trocar o PIN mestre:** Ajustes → Alterar PIN mestre (admin), ou no SQL Editor com `set_master_pin`.
+
+### Senha master de estrelas (nível dos atletas)
+
+As **estrelas** têm uma trava própria, separada do PIN mestre: os admins comuns cuidam da pelada do dia a
+dia (chamada, esteira, pagamentos, sorteio…), mas **só quem tem a senha master de estrelas define o nível**.
+
+- Pedem a senha master: mudar as estrelas de um atleta, **cadastrar jogador novo** (inclusive atrasado),
+  importar lista de atletas ou backup que mude algum nível. Antes de salvar abre a janela
+  "🔐 Senha master de estrelas" mostrando o que vai mudar (ex.: "Branco 2,5 → 3★"). Cancelar volta ao
+  formulário sem gravar nada.
+- Editar nome, tipo ou posições e excluir jogador continuam só com o PIN mestre.
+- A senha é conferida **no servidor** a cada alteração (precisa de internet). Mesmo que alguém tente gravar
+  direto, o banco recusa estrela nova ou alterada sem ela e o cadastro volta ao que está na nuvem.
+- **Definir pela primeira vez** (SQL Editor, consulta separada; não salve a senha em arquivo):
+  `select public.set_stars_pin('OUTRA_SENHA');` — 4 a 8 números, diferente do PIN mestre. Enquanto ela não
+  for definida, ninguém consegue cadastrar jogador novo nem mudar estrelas.
+- **Trocar:** Ajustes → 🔐 Alterar senha master de estrelas (pede a senha atual), ou de novo no SQL Editor.
+- 5 erros seguidos bloqueiam novas tentativas por 30 s, dobrando até 5 min.
 
 ## Caixa: presenças, pagamentos, cashback e rankings (modo teste)
 
@@ -145,7 +165,7 @@ src/domain/       Regras de negócio puras — sem interface, sem navegador, tes
   adjustments.js  Transferência, ordem, troca, goleiros
   balance.js      Avisos de desequilíbrio      stats.js  Desempenho e resumos
   share.js        Texto para WhatsApp          constants.js / rng.js
-  admin.js        Permissões: visitante só lê × PIN mestre para alterar
+  admin.js        Permissões: visitante só lê × PIN mestre para alterar × senha master de estrelas (nível)
   roster.js       Importação da base em lote
   finance.js      Presenças, pagamentos, cashback, aportes, rankings, Pix e reset de testes
 src/storage/      Cópia local versionada, pilha de desfazer (40 passos), exportar/importar

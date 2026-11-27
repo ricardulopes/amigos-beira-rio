@@ -18,7 +18,7 @@
 //   balance     avisos de desequilíbrio
 //   stats       desempenho e resumos
 //   share       texto para WhatsApp
-//   admin       permissões: visitante só lê × PIN mestre para qualquer alteração, formato do PIN
+//   admin       permissões: visitante só lê × PIN mestre para qualquer alteração × senha master de estrelas (RN-149), formato do PIN
 //   roster      importação da base de atletas em lote (lista em texto)
 //   finance     presenças, pagamentos do dia, cashback, aportes, rankings semestrais, Pix e reset de testes
 
@@ -50,6 +50,7 @@ export {
 export { shareText } from './share.js';
 export {
   PIN_RULES, PUBLIC_ACTIONS, ADMIN_ACTIONS, requiresAdmin, validatePinFormat, adminExpiry, isAdminActive,
+  STARS_PIN_RULES, STARS_ACTION, starsChanges, requiresStarsPin, assertPlayersWrite, starsChangesText,
 } from './admin.js';
 export { parseRosterLine, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary, rosterText, seedPlayers } from './roster.js';
 export {

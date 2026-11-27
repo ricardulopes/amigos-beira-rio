@@ -4,7 +4,7 @@ import { esc, fmt, stars, roleBadge, positionsBadges, starPicker, posBadge, vest
 import {
   ROLE_NAMES, REMOVAL_REASONS, filterPlayers, allTeamsInOrder, queueLabel, simulateTransfer, teamStats, linePositions, PIN_RULES, ADMIN_ACTIONS, rosterPlanSummary,
   vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord,
-  usesGkQueue, goalkeeperLineup,
+  usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText,
 } from '../domain/index.js';
 import { pixBlock } from './views.js';
 
@@ -61,6 +61,8 @@ export function renderModal() {
       return moreModal(s);
     case 'share':
       return shareModal(m);
+    case 'starsPin':
+      return starsPinModal(m);
     case 'pin':
       return pinModal(m);
     case 'playerInfo':
@@ -99,7 +101,7 @@ function playerForm(m) {
         <button type="button" class="${d.type === 'gk' ? 'on' : ''}" data-act="m-type" data-v="gk">🧤 Goleiro</button>
       </div>
     </div>
-    <div class="field"><span>Classificação técnica</span>${starPicker('stars', d.stars)}<div class="center">${stars(d.stars)}</div></div>
+    <div class="field"><span>Classificação técnica <small class="muted">🔐 senha master de estrelas</small></span>${starPicker('stars', d.stars)}<div class="center">${stars(d.stars)}</div></div>
     ${d.type === 'line' ? `<div class="field"><span>Posições (uma ou mais)</span><div class="chips">${posBtn('D')}${posBtn('M')}${posBtn('A')}</div></div>` : '<p class="muted small">Goleiros não precisam de posições de linha.</p>'}
   `;
   const footer = `${m.id ? '<button class="btn danger-ghost" data-act="player-delete">Excluir</button>' : ''}
@@ -126,6 +128,27 @@ function pinModal(m) {
   const title = changing ? 'Alterar PIN mestre' : 'Entrar como administrador';
   const ok = m.busy ? 'Conferindo…' : changing ? 'Salvar PIN' : 'Entrar';
   return shell(title, body, `<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="pin-ok" ${m.busy ? 'disabled' : ''}>${ok}</button>`);
+}
+
+// --------------------------------------------------------------- senha master de estrelas (RN-149)
+
+function starsPinModal(m) {
+  const input = (id, field, label) =>
+    `<label class="field"><span>${label}</span><input id="${id}" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${STARS_PIN_RULES.maxLength}" autocomplete="off" data-input="m:${field}" value="${esc(m[field] || '')}" enterkeyhint="done" ${m.busy ? 'disabled' : ''}></label>`;
+  const changing = m.mode === 'change';
+  const list = m.changes?.length
+    ? `<p class="small">Alteração de nível: <b>${esc(starsChangesText(m.changes.slice(0, 8), fmt))}${m.changes.length > 8 ? ` e mais ${m.changes.length - 8}` : ''}</b>.</p>`
+    : '';
+  const body = `
+    ${m.error ? `<div class="alert error">${esc(m.error)}</div>` : ''}
+    ${changing ? '' : `<p class="muted small">Para <b>${esc(STARS_ACTION)}</b> é preciso a <b>senha master de estrelas</b>. O PIN mestre comum não libera.</p>`}
+    ${list}
+    ${input('m-spin', 'pin', changing ? 'Senha master atual' : 'Senha master de estrelas')}
+    ${changing ? input('m-spin2', 'pin2', 'Nova senha master') + input('m-spin3', 'pin3', 'Repita a nova senha') : ''}
+    <p class="muted small">Conferida no servidor a cada alteração (precisa de internet). Sem ela, o nível não muda em nenhum aparelho.</p>`;
+  const title = changing ? 'Alterar senha master de estrelas' : '🔐 Senha master de estrelas';
+  const ok = m.busy ? 'Conferindo…' : changing ? 'Salvar senha' : 'Confirmar e salvar';
+  return shell(title, body, `<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="stars-pin-ok" ${m.busy ? 'disabled' : ''}>${ok}</button>`);
 }
 
 // --------------------------------------------------------------- ficha do jogador (só leitura, RN-116)

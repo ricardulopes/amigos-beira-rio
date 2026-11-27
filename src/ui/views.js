@@ -4,7 +4,7 @@ import { esc, fmt, stars, roleBadge, positionsBadges, icon, posBadge, vestIcon, 
 import { cloud, adminUntil } from '../cloud/sync.js';
 import {
   filterPlayers, ROLE_NAMES, REMOVAL_REASONS, STAR_VALUES, LIMITS, planParticipation, toleranceInfo, defaultTitle as domainDefaultTitle,
-  ADMIN_ACTIONS, PUBLIC_ACTIONS, allTeamsInOrder, queueLabel, teamStats, isComplete, linePositions, playerStats, balanceSummary, gamesSummary, teamExitGroups, drawHint, advantageStatus,
+  ADMIN_ACTIONS, PUBLIC_ACTIONS, STARS_ACTION, allTeamsInOrder, queueLabel, teamStats, isComplete, linePositions, playerStats, balanceSummary, gamesSummary, teamExitGroups, drawHint, advantageStatus,
   vestOf, vestName, incomingVest, outGallery, gameBoard, drawLineup, historyRanking, RANKING_PERIODS, RANKING_SORTS, RANKING_MIN_GAMES,
   financeSettings, cyclesAvailable, cycleRanking, cycleList, NEXT_CYCLE, statement, paymentSummary, formatMoney, PAYMENT_METHODS, FINANCE_RULES,
   CALL_PAYMENT_METHODS, callPaymentOf, cashReport,
@@ -784,8 +784,9 @@ function adminSection() {
   return `<p class="small">${status}</p>
     <p class="muted small">O PIN mestre é único para os administradores da ABR e fica guardado no servidor. Ele libera: ${Object.values(ADMIN_ACTIONS).join('; ')}.
     Sem PIN: ${Object.values(PUBLIC_ACTIONS).join('; ')}.</p>
+    <p class="muted small">🔐 <b>Estrelas (nível dos atletas)</b> têm trava própria: para ${esc(STARS_ACTION)} é preciso a <b>senha master de estrelas</b>, diferente do PIN mestre e conferida no servidor a cada alteração.</p>
     <button class="btn wide" data-act="admin-toggle">${active ? 'Sair do modo administrador' : 'Entrar com o PIN mestre'}</button>
-    ${active ? '<button class="btn wide" data-act="pin-change">Alterar PIN mestre</button><button class="btn wide" data-act="open-roster">⬆ Importar lista de atletas</button>' : ''}`;
+    ${active ? '<button class="btn wide" data-act="pin-change">Alterar PIN mestre</button><button class="btn wide" data-act="stars-pin-change">🔐 Alterar senha master de estrelas</button><button class="btn wide" data-act="open-roster">⬆ Importar lista de atletas</button>' : ''}`;
 }
 
 function cloudSection() {

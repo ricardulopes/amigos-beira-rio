@@ -3,6 +3,7 @@ import { suite, test, assert } from './harness.js';
 import {
   validatePinFormat, requiresAdmin, adminExpiry, isAdminActive, PIN_RULES, ADMIN_ACTIONS, PUBLIC_ACTIONS,
   parseRosterLine, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary, rosterText, validatePlayer, seedPlayers,
+  starsChanges, requiresStarsPin, assertPlayersWrite, starsChangesText, STARS_PIN_RULES, RuleError,
 } from '../src/domain/index.js';
 import { OFFICIAL_ROSTER } from '../src/data/lista-oficial.js';
 import { createStore } from '../src/storage/storage.js';
@@ -160,5 +161,65 @@ suite('Importação da base em lote', () => {
     const bad = planRosterImport(base, parseRoster('Alves 2 M\nJapa 9 M'), { mode: 'replace' });
     assert.equal(bad.blocked, true);
     assert.throws(() => applyRosterImport(base, bad), /Corrija/);
+  });
+});
+
+suite('Senha master de estrelas: nível só com a senha exclusiva (RN-149)', () => {
+  const base = () => [P('Branco', 2, 'line', ['D']), P('Japa', 3, 'line', ['M']), P('Jarbas', 2, 'gk')];
+  const COMMON = { admin: true, stars: false }; // PIN mestre comum (admin do dia a dia)
+  const MASTER = { admin: true, stars: true }; // PIN mestre + senha master de estrelas
+
+  test('Admin comum NÃO consegue alterar estrelas de um atleta', () => {
+    const before = base();
+    const after = before.map((p) => (p.name === 'Branco' ? { ...p, stars: 2.5 } : p));
+    assert.throws(() => assertPlayersWrite(before, after, COMMON), /senha master de estrelas/);
+    try {
+      assertPlayersWrite(before, after, COMMON);
+    } catch (e) {
+      assert.ok(e instanceof RuleError, 'erro de regra com mensagem amigável');
+      assert.ok(/Branco/.test(e.message), 'diz qual atleta foi bloqueado');
+    }
+    assert.equal(before[0].stars, 2, 'cadastro original intacto');
+  });
+
+  test('Senha master (superadmin) altera estrelas com sucesso', () => {
+    const before = base();
+    const after = before.map((p) => (p.name === 'Japa' ? { ...p, stars: 2.5 } : p));
+    const changes = assertPlayersWrite(before, after, MASTER);
+    assert.deepEqual(changes, [{ id: before[1].id, name: 'Japa', from: 3, to: 2.5 }]);
+  });
+
+  test('Admin comum continua editando nome, tipo e posições sem a senha master', () => {
+    const before = base();
+    const after = before.map((p) => (p.name === 'Branco' ? { ...p, name: 'Branco Jr', positions: ['D', 'M'] } : p))
+      .filter((p) => p.name !== 'Jarbas'); // excluir não define nível
+    assert.deepEqual(assertPlayersWrite(before, after, COMMON), []);
+    assert.ok(!requiresStarsPin(before, after));
+  });
+
+  test('Cadastro novo e importações que definem nível exigem a senha master (decisão do dono)', () => {
+    const before = base();
+    const withNew = [...before, P('Novato', 3)];
+    assert.throws(() => assertPlayersWrite(before, withNew, COMMON), /Novato/);
+    assert.deepEqual(assertPlayersWrite(before, withNew, MASTER).map((c) => [c.name, c.from, c.to]), [['Novato', null, 3]]);
+    const plan = planRosterImport(before, parseRoster('Branco 1,5★ D\nTuquinha 3★ M,A\nJapa 3 M'));
+    const imported = applyRosterImport(before, plan);
+    assert.deepEqual(starsChanges(before, imported).map((c) => c.name).sort(), ['Branco', 'Tuquinha']);
+    assert.throws(() => assertPlayersWrite(before, imported, COMMON), /Estrelas bloqueadas/);
+    assert.equal(starsChangesText(starsChanges(before, imported)), 'Branco 2 → 1,5★; Tuquinha (novo) 3★');
+  });
+
+  test('Sem PIN mestre nada grava, nem com a senha de estrelas sozinha', () => {
+    const before = base();
+    assert.throws(() => assertPlayersWrite(before, before, {}), /PIN mestre/);
+    assert.throws(() => assertPlayersWrite(before, before, { stars: true }), /PIN mestre/);
+  });
+
+  test('Formato e validade do desbloqueio', () => {
+    assert.equal(STARS_PIN_RULES.minLength, 4);
+    assert.equal(STARS_PIN_RULES.maxLength, 8);
+    assert.equal(STARS_PIN_RULES.unlockMinutes, 30);
+    assert.ok(requiresAdmin('stars-pin-change'));
+    assert.ok(/senha master de estrelas/.test(ADMIN_ACTIONS['player-edit']));
   });
 });

@@ -12,10 +12,10 @@ import {
   shareText, validatePinFormat, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary,
   rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
-  PAYMENT_METHODS,
+  PAYMENT_METHODS, starsChanges,
 } from '../domain/index.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
-import { initCloud, login, logout, changePin, pullAll, flush, cloud } from '../cloud/sync.js';
+import { initCloud, login, logout, changePin, unlockStars, changeStarsPin, pullAll, flush, cloud } from '../cloud/sync.js';
 
 // ------------------------------------------------------------------ renderização
 
@@ -177,6 +177,71 @@ async function pinOk() {
   if (m.then) m.then();
 }
 
+// ------------------------------------------------------------------ senha master de estrelas (RN-149)
+
+/**
+ * Grava o cadastro `after` (sobre `before`) só depois da senha master de estrelas, se algum nível muda
+ * (jogador novo ou estrelas diferentes). Sem mudança de nível, segue direto. O servidor confere de novo.
+ * A janela que pediu (ex.: cadastro do jogador) volta se a pessoa cancelar.
+ */
+function withStars(before, after, then) {
+  const changes = starsChanges(before, after);
+  if (!changes.length) return then();
+  openModal('starsPin', { mode: 'enter', changes, pin: '', then, back: app.ui.modal });
+}
+
+/** Grava o jogador validado (já liberado pela senha master, se o nível mudou). */
+function commitPlayer(m, p) {
+  const existing = app.db.players.find((x) => x.id === p.id);
+  if (existing) Object.assign(existing, p);
+  else app.db.players.push(p);
+  if (m.select) {
+    const st = setupState();
+    if (!st.selected.includes(p.id)) st.selected.push(p.id);
+  }
+  save();
+  app.ui.modal = null;
+  if (m.late) {
+    exec('Atrasado', (s) => addLatePlayer(s, snapshotPlayer(p)));
+    return;
+  }
+  toast(existing ? 'Cadastro atualizado. Peladas anteriores preservam os dados originais.' : `${p.name} cadastrado.`, 'ok');
+}
+
+/** Fecha a janela; a da senha master volta para a janela de onde veio. */
+function closeOrBack() {
+  const m = app.ui.modal;
+  if (m?.type === 'starsPin' && m.back) {
+    app.ui.modal = m.back;
+    render();
+  } else closeModal();
+}
+
+async function starsPinOk() {
+  const m = app.ui.modal;
+  if (!m || m.type !== 'starsPin' || m.busy) return;
+  const changing = m.mode === 'change';
+  try {
+    const pin = validatePinFormat(m.pin);
+    let next = null;
+    if (changing) {
+      next = validatePinFormat(m.pin2);
+      if (String(m.pin3 ?? '').trim() !== next) throw new Error('A confirmação não confere com a nova senha.');
+    }
+    Object.assign(m, { busy: true, error: '' });
+    render();
+    if (changing) await changeStarsPin(pin, next);
+    else await unlockStars(pin);
+  } catch (e) {
+    Object.assign(m, { busy: false, error: e.message, pin: '', pin2: '', pin3: '' });
+    if (app.ui.modal === m) render();
+    return;
+  }
+  if (app.ui.modal === m) app.ui.modal = m.back ?? null;
+  if (changing) return toast('Senha master de estrelas alterada.', 'ok', 5000);
+  m.then?.();
+}
+
 /**
  * Ações livres para qualquer pessoa (RN-114, RN-116): navegar, ver, filtrar, compartilhar, exportar e
  * abrir a ficha do jogador (só leitura). Também as que só mexem em janelas já liberadas pelo PIN.
@@ -276,6 +341,8 @@ const actions = {
     } else openModal('pin', { mode: 'enter', pin: '', pin2: '' });
   },
   'pin-change': () => withAdmin('pin-change', () => openModal('pin', { mode: 'change', pin: '', pin2: '' })),
+  'stars-pin-ok': () => starsPinOk(),
+  'stars-pin-change': () => withAdmin('stars-pin-change', () => openModal('starsPin', { mode: 'change', pin: '', pin2: '', pin3: '' })),
   'cloud-sync': async () => {
     toast('Sincronizando…');
     await pullAll();
@@ -311,11 +378,14 @@ const actions = {
     if (!plan || plan.blocked) return;
     const go = () =>
       withAdmin('roster-import', () => {
-        app.db.players = applyRosterImport(app.db.players, plan);
-        cleanSelection();
-        save();
-        app.ui.modal = null;
-        toast(`Lista importada: ${rosterPlanSummary(plan)}.`, 'ok', 6000);
+        const after = applyRosterImport(app.db.players, plan);
+        withStars(app.db.players, after, () => {
+          app.db.players = after;
+          cleanSelection();
+          save();
+          app.ui.modal = null;
+          toast(`Lista importada: ${rosterPlanSummary(plan)}.`, 'ok', 6000);
+        });
       });
     if (!plan.remove.length) return go();
     openModal('confirm', {
@@ -332,7 +402,7 @@ const actions = {
     const s = activeSession();
     if (s) navigate(`/historico/${s.id}`);
   },
-  'modal-close': () => closeModal(),
+  'modal-close': () => closeOrBack(),
   'modal-close-bg': (d, el, ev) => {
     if (ev.target === el) closeModal();
   },
@@ -369,20 +439,9 @@ const actions = {
     try {
       const existing = app.db.players.find((p) => p.id === m.id);
       const p = validatePlayer({ ...m.draft, id: m.id, createdAt: existing?.createdAt }, app.db.players);
-      if (existing) Object.assign(existing, p);
-      else app.db.players.push(p);
-      if (m.select) {
-        const st = setupState();
-        if (!st.selected.includes(p.id)) st.selected.push(p.id);
-      }
-      save();
-      if (m.late) {
-        app.ui.modal = null;
-        exec('Atrasado', (s) => addLatePlayer(s, snapshotPlayer(p)));
-        return;
-      }
-      app.ui.modal = null;
-      toast(existing ? 'Cadastro atualizado. Peladas anteriores preservam os dados originais.' : `${p.name} cadastrado.`, 'ok');
+      const after = existing ? app.db.players.map((x) => (x.id === p.id ? { ...x, ...p } : x)) : [...app.db.players, p];
+      // RN-149: nível novo ou alterado só com a senha master de estrelas.
+      withStars(app.db.players, after, () => commitPlayer(m, p));
     } catch (e) {
       m.error = e.message;
       render();
@@ -1144,13 +1203,13 @@ document.addEventListener('change', async (ev) => {
           text: `O backup tem ${parsed.players.length} jogadores e ${parsed.sessions.length} peladas. Os dados atuais serão substituídos na nuvem, para TODOS os aparelhos (uma cópia de segurança do que havia fica neste aparelho).`,
           okText: 'Importar',
           danger: true,
-          onOk: () => {
+          onOk: () => withStars(app.db.players, parsed.players, () => {
             app.db = store.importData(text, app.db);
             save(); // envia para a nuvem
             app.ui.modal = null;
             toast('Backup importado.', 'ok');
             navigate('/');
-          },
+          }),
         }));
       } catch (e) {
         toast(e.message, 'error', 5000);
@@ -1166,8 +1225,13 @@ document.addEventListener('change', async (ev) => {
 });
 
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && app.ui.modal) closeModal();
+  if (ev.key === 'Escape' && app.ui.modal) closeOrBack();
   if (ev.key === 'Enter' && app.ui.modal?.type === 'player' && ev.target.id === 'm-name') actions['player-save']();
+  if (ev.key === 'Enter' && app.ui.modal?.type === 'starsPin' && ev.target.id?.startsWith('m-spin')) {
+    const next = { 'm-spin': 'm-spin2', 'm-spin2': 'm-spin3' }[ev.target.id];
+    if (app.ui.modal.mode === 'change' && next) document.getElementById(next)?.focus();
+    else starsPinOk();
+  }
   if (ev.key === 'Enter' && app.ui.modal?.type === 'pin' && ev.target.id?.startsWith('m-pin')) {
     if (ev.target.id === 'm-pin' && app.ui.modal.mode !== 'enter') document.getElementById('m-pin2')?.focus();
     else pinOk();
