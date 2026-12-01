@@ -45,6 +45,8 @@ const READ_ONLY_ACTIONS = new Set([
   'm-set', 'm-qty', 'm-pos', 'm-type', 'pick', 'roster-official', 'roster-current', 'roster-preview',
   // caixa: trocar aba/semestre, ver extrato, ver e copiar o Pix, abrir a aba de pagamentos (só leitura)
   'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa',
+  // tema claro/escuro: preferência deste aparelho, fora dos dados da pelada (RN-151)
+  'theme-toggle', 'theme-set',
 ]);
 // Campos livres: busca, campos de janelas (abertas só pelo admin) e opções do texto do WhatsApp.
 const FREE_FIELD = /^(psearch|ssearch|fsearch|share-opt|roster-file|m:.*)$/;
@@ -139,7 +141,7 @@ suite('Isolamento do domínio', () => {
 
   test('Interface e persistência importam o domínio somente via index.js', async () => {
     const files = [
-      '../src/ui/app.js', '../src/ui/views.js', '../src/ui/modals.js', '../src/ui/dom.js', '../src/ui/state.js', '../src/storage/storage.js',
+      '../src/ui/app.js', '../src/ui/views.js', '../src/ui/modals.js', '../src/ui/dom.js', '../src/ui/state.js', '../src/ui/theme.js', '../src/storage/storage.js',
       '../src/cloud/sync.js', '../src/cloud/diff.js', '../src/cloud/config.js',
     ];
     for (const f of files) {

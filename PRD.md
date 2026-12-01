@@ -803,7 +803,18 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 ## 17. Requisitos não funcionais
 
 - Mobile-first (referência: 360 px de largura), botões grandes (mín. ~44 px), alto contraste para uso
-  ao ar livre, tema claro/escuro automático.
+  ao ar livre, Modo Claro e Modo Escuro por escolha manual (RN-151).
+- **RN-151 — Modo Claro/Escuro manual** *(2026-12-01; substitui o tema automático pelo sistema)*. (a) Só o usuário
+  troca o tema: pelo botão ☀️/🌙 do cabeçalho, presente em todas as telas (mostra o modo para o qual vai mudar), ou em
+  **Ajustes → Aparência**. O app nunca segue o horário nem o sistema, e `color-scheme: only …` pede ao navegador
+  que não escureça a página sozinho. (b) Sem escolha salva, abre no **Modo Claro** — inclusive nos celulares em modo escuro, que
+  antes abriam escuros. (c) A escolha fica só no aparelho (`localStorage`, chave `abr.tema`), vale para visitante e
+  administrador sem PIN e não vai para a nuvem nem para o backup. "Limpar dados deste aparelho" não a apaga (por isso a chave
+  fica fora do prefixo `pelada.`). Se o aparelho não permitir gravar, o tema muda e o app avisa que não guardou.
+  (d) O tema é aplicado antes do CSS (script curto no `index.html`), sem piscar ao abrir. (e) A `<meta name="theme-color">`
+  acompanha a cor do cabeçalho: `#002B7F` no claro e `#0B1740` no escuro. A tela de abertura do app instalado usa a
+  cor fixa do manifesto (azul). (f) Textos com contraste mínimo de 4,5:1 nos dois temas (fora itens desabilitados ou
+  esmaecidos de propósito); os pares de cores principais são verificados em teste. Código: `src/ui/theme.js`.
 - **Tela estável na chamada** *(2026-11-21)*: marcar presença, tocar em Pix/Cartão/Dinheiro e mexer na ordem dos goleiros
   atualizam só a linha/região tocada (linhas, seção de goleiros, resumo e botão Sortear são regiões `data-patch`), sem
   recriar a página; a rolagem compensa mudanças de altura acima, então o item tocado fica parado sob o dedo.
@@ -823,7 +834,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 218 testes)
+## 18. Testes automatizados (cobertura atual: 226 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -838,6 +849,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |
 | `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, lesão, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
+| `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido

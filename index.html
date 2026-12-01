@@ -6,6 +6,15 @@
 <meta name="theme-color" content="#002B7F">
 <meta name="description" content="ABR — Amigos Beira Rio (desde 2008): cadastro de jogadores, sorteio equilibrado, fila, rodízio, coletes e regras de empate.">
 <title>Amigos Beira Rio</title>
+<!-- Tema escolhido neste aparelho (RN-151): aplicado antes do CSS para não piscar. Mesma chave e cores de src/ui/theme.js. -->
+<script>
+  (function () {
+    var dark = false;
+    try { dark = localStorage.getItem('abr.tema') === 'dark'; } catch (e) { /* armazenamento bloqueado */ }
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0B1740');
+  })();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">

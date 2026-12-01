@@ -53,6 +53,12 @@ powershell -ExecutionPolicy Bypass -File tools/make-icons.ps1
 Se o celular já tinha o app instalado com o ícone antigo, pode ser preciso remover e instalar de novo
 para o Android trocar o ícone da tela inicial (o visual e as regras atualizam sozinhos).
 
+## Modo Claro e Modo Escuro
+
+Toque no botão **🌙/☀️** do cabeçalho (em qualquer tela) ou escolha em **Ajustes → Aparência**. O app começa no
+Modo Claro e **só muda quando você toca**: não segue o horário nem o tema do celular. A escolha fica guardada
+naquele aparelho, não pede PIN e não muda o tema dos outros. A barra de status acompanha a cor do cabeçalho.
+
 ## Coletes Amarelo/Azul
 
 O app mostra o colete (dupla-face) de cada equipe em campo:

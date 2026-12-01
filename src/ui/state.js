@@ -2,8 +2,13 @@
 import { createStore } from '../storage/storage.js';
 import { isAdminActive } from '../domain/index.js';
 import { track, baselineCopy, adminUntil } from '../cloud/sync.js';
+import { createTheme } from './theme.js';
 
 export const store = createStore();
+
+/** Tema claro/escuro deste aparelho (RN-151): independente dos dados, do save() e da nuvem. */
+export const theme = createTheme();
+theme.load();
 
 export const app = {
   db: store.load(),

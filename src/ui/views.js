@@ -1,5 +1,6 @@
 // Telas (somente apresentação). Ações são disparadas por data-act e tratadas em app.js.
-import { app, activeSession, setupState, adminActive } from './state.js';
+import { app, activeSession, setupState, adminActive, theme } from './state.js';
+import { THEMES, otherTheme } from './theme.js';
 import { esc, fmt, stars, roleBadge, positionsBadges, icon, posBadge, vestIcon, vestTag } from './dom.js';
 import { cloud, adminUntil } from '../cloud/sync.js';
 import {
@@ -20,9 +21,25 @@ export function header(title, { back = null, right = '' } = {}) {
   return `<header class="topbar">
     ${back ? `<button class="icon-btn" data-act="go" data-to="${back}" aria-label="Voltar">‹</button>` : `<img class="brand-logo" src="${CREST}" alt="Escudo ABR">`}
     <h1>${esc(title)}</h1>
-    <div class="topbar-right">${right}</div>
+    <div class="topbar-right">${right}${themeButton()}</div>
     ${cloudBar()}
   </header>`;
+}
+
+/** Botão de tema do cabeçalho (RN-151): mostra o modo para o qual o toque vai mudar. */
+function themeButton() {
+  const next = THEMES[otherTheme(theme.current())];
+  const label = `Mudar para o Modo ${next.name}`;
+  return `<button id="theme-btn" class="icon-btn theme-btn" data-act="theme-toggle" aria-label="${label}" title="${label}">${next.icon}</button>`;
+}
+
+/** Escolha explícita do tema em Ajustes (RN-151). */
+function themePicker() {
+  const option = ([key, t]) => {
+    const on = theme.current() === key;
+    return `<button type="button" id="theme-${key}" class="${on ? 'on' : ''}" data-act="theme-set" data-value="${key}" role="radio" aria-checked="${on}">${t.icon} Modo ${t.name}</button>`;
+  };
+  return `<div class="seg" role="radiogroup" aria-label="Tema do aplicativo">${Object.entries(THEMES).map(option).join('')}</div>`;
 }
 
 export function tabbar() {
@@ -336,7 +353,7 @@ export function draftView(s) {
   const teams = allTeamsInOrder(s);
   const sum = balanceSummary(s);
   const noGk = sum.withoutGk;
-  return `${header('Resultado do sorteio', { back: '/', right: `<button class="btn small ghost" data-act="toggle-invert">${app.ui.inverted ? '⇅ Ordem real' : '⇅ Inverter'}</button>` })}
+  return `${header('Resultado do sorteio', { back: '/', right: `<button class="btn small ghost" data-act="toggle-invert" title="Inverter visualização da ordem" aria-label="Inverter visualização da ordem" aria-pressed="${app.ui.inverted}">⇅</button>` })}
   <main class="page with-cta">
     <section class="card summary">
       <div class="sum-grid">
@@ -766,6 +783,11 @@ export function settingsView() {
   })();
   return `${header('Ajustes')}
   <main class="page">
+    <section class="card">
+      <h3>Aparência</h3>
+      ${themePicker()}
+      <p class="muted small">Vale só neste aparelho e só muda quando você tocar aqui ou no botão do cabeçalho.</p>
+    </section>
     <section class="card">
       <h3>Padrões</h3>
       <label class="field"><span>Nome do grupo</span><input data-change="set-group" value="${esc(st.groupName)}"></label>

@@ -76,6 +76,7 @@ src/ui/        APRESENTAÇÃO E ORQUESTRAÇÃO
   views.js       telas (funções que retornam HTML)
   modals.js      janelas modais (funções que retornam HTML)
   dom.js         esc(), componentes pequenos (estrelas, badges, ícones)
+  theme.js       Modo Claro/Escuro manual (RN-151): só no aparelho (`abr.tema`), fora de save() e da nuvem
   app.js         roteamento por hash, render(), tabela `actions`, eventos, exec()
 tests/         harness próprio + suítes (*.test.js) + runner de navegador e de Node
 ```
@@ -154,7 +155,10 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
   Botão novo que altere cadastro/estrelas/posições ou apague dados deve usar esse caminho; rotina da pelada não.
   Qualquer gravação do cadastro que crie jogador ou mude estrelas passa também por `withStars(antes, depois, fn)`
   (senha master de estrelas, RN-149); o servidor recusa sem ela (`admin_upsert_players` + `_require_stars`).
-- Cores via variáveis CSS em `:root`, com variante escura em `prefers-color-scheme: dark`. Identidade ABR:
+- Cores via variáveis CSS em `:root` (claro) e `:root[data-theme="dark"]` (escuro). O tema é **só manual** (RN-151):
+  nunca use `prefers-color-scheme`/`matchMedia`. A cor de `--bar` em cada tema é igual à de `THEMES` em `theme.js` e à do
+  script do `index.html`. Texto vermelho usa `--danger-fg` (`--danger` é só fundo); texto sobre cor de função usa
+  `--role-ink`; contorno de campo usa `--edge`. Contraste mínimo de 4,5:1 (`tests/theme.test.js`). Identidade ABR:
   Azul `#002B7F` (`--abr-blue`) e Amarelo `#FFD100` (`--abr-yellow`, sempre com texto azul/preto).
   Para texto na cor da marca use `--brand-fg` (vira amarelo no tema escuro). Colete: `vestIcon`/`vestTag` em `dom.js`.
 - A tela da partida é a mais importante: resultado sempre acessível no topo, campo e fila visíveis
@@ -163,7 +167,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 218 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 226 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

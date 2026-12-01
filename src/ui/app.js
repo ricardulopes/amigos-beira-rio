@@ -1,6 +1,6 @@
 // Controlador da interface: roteamento, renderização e ações.
 // Toda regra de negócio é delegada ao domínio (src/domain, via index.js). Aqui só orquestramos.
-import { app, store, save, activeSession, replaceSession, setupState, openModal, closeModal, toast, navigate, adminActive } from './state.js';
+import { app, store, save, activeSession, replaceSession, setupState, openModal, closeModal, toast, navigate, adminActive, theme } from './state.js';
 import { homeView, playersView, setupView, draftView, liveView, historyView, historyDetailView, settingsView, financeView, tabbar, defaultTitle } from './views.js';
 import { renderModal } from './modals.js';
 import { esc } from './dom.js';
@@ -271,10 +271,17 @@ const FREE_ACTIONS = new Set([
   'admin-toggle', 'pin-ok', 'player-edit', 'player-admin-edit', 'cloud-sync', 'wipe', 'confirm-ok',
   'm-set', 'm-qty', 'm-pos', 'm-type', 'pick', 'roster-official', 'roster-current', 'roster-preview',
   'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa',
+  'theme-toggle', 'theme-set', // aparência só deste aparelho (RN-151)
 ]);
 
 /** Ajustes e seleção de presentes (campos de formulário) também são do administrador. */
 const ADMIN_FIELDS = new Set(['stitle', 'ssched', 'set-group', 'set-tol', 'set-n', 'import', 'pix-qr']);
+
+/** Redesenha os botões de tema; avisa se o aparelho não deixou guardar a escolha (RN-151). */
+function themeChanged({ saved }) {
+  if (saved) render();
+  else toast('O tema mudou, mas este aparelho não permitiu guardar a escolha.', 'error');
+}
 
 // ------------------------------------------------------------------ financeiro (RN-118 a RN-127)
 
@@ -593,6 +600,9 @@ const actions = {
   start: () => {
     if (exec('Início', (s) => ({ state: startSession(s), message: 'Pelada iniciada! Boa partida.' }))) window.scrollTo(0, 0);
   },
+  // Tema deste aparelho (RN-151): não passa por save() nem pela nuvem.
+  'theme-toggle': () => themeChanged(theme.toggle()),
+  'theme-set': (d) => themeChanged(theme.set(d.value)),
   'toggle-invert': () => {
     app.ui.inverted = !app.ui.inverted;
     render();
