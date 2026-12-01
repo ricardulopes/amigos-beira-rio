@@ -162,11 +162,35 @@ export function merge3(base, local, remote) {
   return local;
 }
 
+/** Identidade da chamada (RN-152): a pelada depois da qual ela foi aberta. */
+function callKey(setup) {
+  if (!setup) return 'none';
+  return setup.after === undefined ? 'legacy' : `after:${setup.after}`;
+}
+
+const isBlankCall = (c) => !c || !(c.selected?.length || c.gkOrder?.length || Object.keys(c.payments || {}).length || c.title || c.scheduled);
+
+/**
+ * Mescla da chamada (RN-152): campo a campo só quando é a mesma chamada. Se um lado já abriu outra (pelada
+ * encerrada), vale a nova inteira, sem trazer de volta marcados da antiga. Se os dois abriram, a que está em
+ * branco nunca apaga a que já tem presença marcada.
+ */
+function mergeCall(base, local, remote) {
+  const localNew = callKey(local) !== callKey(base);
+  const remoteNew = callKey(remote) !== callKey(base);
+  if (!localNew && !remoteNew) return merge3(base, local, remote);
+  if (!localNew) return remote;
+  if (!remoteNew) return local;
+  if (isBlankCall(local)) return remote;
+  if (isBlankCall(remote) || callKey(local) !== callKey(remote)) return local;
+  return merge3(null, local, remote);
+}
+
 /** Configurações a enviar: as deste aparelho mescladas com as da nuvem (sem apagar o que outro admin gravou). */
 export function mergeAppState(base, local, remote) {
   if (!base || !remote) return local;
   const m = merge3(base, local, remote);
-  return { settings: m.settings ?? {}, setup: m.setup ?? null, activeSessionId: m.activeSessionId ?? null };
+  return { settings: m.settings ?? {}, setup: mergeCall(base.setup, local.setup, remote.setup) ?? null, activeSessionId: m.activeSessionId ?? null };
 }
 
 function dedupeById(list) {

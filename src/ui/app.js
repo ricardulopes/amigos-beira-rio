@@ -8,7 +8,7 @@ import {
   validatePlayer, snapshotPlayer, playerDraft, togglePosition, prepareDraw, clampLinePerTeam, clampTolerance, clampTransferQty,
   createSession, redraw, startSession, finishSession, clockOf, redrawNeedsConfirm, REDRAW_CONFIRM_TEXT, finishConfirmation, analyzeResult, registerResult, addLatePlayer, removePlayer, removePlayers, togglePick,
   transferPlayers, movePlayerInOrder, swapPlayers, moveGoalkeeper, moveGoalkeeperInLineup, setPermanence, RuleError,
-  goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperLineup, toggleCallSelection, selectForCall, selectAllLine,
+  goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperLineup, toggleCallSelection, selectForCall, selectAllLine, newCall,
   shareText, validatePinFormat, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary,
   rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
@@ -558,7 +558,6 @@ const actions = {
     save();
     render();
   },
-  // RN-134: antes de sortear, a chamada dos goleiros (pré-marcados com a ordem da última vez)
   // RN-134: sem goleiro marcado no topo, confirma antes de sortear (há dias sem goleiro)
   'do-draw': () => {
     const st = setupState();
@@ -589,6 +588,7 @@ const actions = {
       danger: true,
       onOk: () => {
         const s = activeSession();
+        app.db.setup = { ...setupState(), sessionId: null }; // RN-152: o dia é o mesmo, a chamada continua
         app.db.sessions = app.db.sessions.filter((x) => x.id !== s.id);
         app.db.activeSessionId = null;
         store.clearUndo(s.id);
@@ -765,6 +765,7 @@ const actions = {
       return toast(e instanceof RuleError ? e.message : `Não foi possível encerrar: ${e.message}`, 'error', 5000);
     }
     app.db.activeSessionId = null;
+    app.db.setup = newCall(app.db.settings, s.id); // RN-152: a próxima chamada começa do zero
     store.clearUndo(s.id);
     save();
     app.ui.modal = null;
@@ -1107,6 +1108,7 @@ function doDraw({ confirmed = false } = {}) {
       app.db.activeSessionId = s.id;
     }
     st.payments = {};
+    st.sessionId = app.db.activeSessionId; // RN-152: esta chamada é desta pelada
     save();
     app.ui.lastExplanation = null;
     const lack = draw.withoutGk.length ? ` Sem goleiro: ${draw.withoutGk.map((i) => `Time ${i + 1}`).join(', ')}.` : '';

@@ -1,6 +1,6 @@
 // Estado compartilhado da interface (não contém regras de negócio).
 import { createStore } from '../storage/storage.js';
-import { isAdminActive } from '../domain/index.js';
+import { isAdminActive, currentCall } from '../domain/index.js';
 import { track, baselineCopy, adminUntil } from '../cloud/sync.js';
 import { createTheme } from './theme.js';
 
@@ -62,14 +62,9 @@ export function adminActive() {
   return isAdminActive(adminUntil());
 }
 
+/** Chamada atual; a da pelada encerrada nunca é reaproveitada (RN-152). */
 export function setupState() {
-  const st = app.db.settings;
-  app.db.setup ||= {
-    selected: [],
-    title: '',
-    scheduled: '',
-    config: { linePerTeam: st.linePerTeam, useGoalkeepers: st.useGoalkeepers, requireGkForComplete: st.requireGkForComplete },
-  };
+  app.db.setup = currentCall(app.db);
   return app.db.setup;
 }
 

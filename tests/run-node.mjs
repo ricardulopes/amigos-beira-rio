@@ -9,6 +9,7 @@ import './vests.test.js';
 import './cloud.test.js';
 import './finance.test.js';
 import './goalkeepers.test.js';
+import './call.test.js';
 import './theme.test.js';
 import './isolation.test.js';
 

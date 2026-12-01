@@ -95,7 +95,19 @@ cadastro dos jogadores até o encerramento da sequência de jogos:
 ## 3. Seleção de participantes e configuração
 
 - **RN-08** Antes do sorteio, o usuário marca os presentes. A seleção é da pelada e **não** altera o cadastro.
-  Fica salva entre aberturas do app até o próximo sorteio.
+  Fica salva entre aberturas do app enquanto for a chamada do dia (RN-152).
+- **RN-152 — Nova pelada começa com a chamada zerada** *(2026-12-01, pedido do dono; antes os marcados da pelada
+  anterior reapareciam)*. (a) Encerrada a pelada, a próxima chamada começa **100% vazia**: nenhum jogador de linha,
+  nenhum goleiro (ordem de chegada vazia), sem pagamentos, título ou horário; a linha por time volta ao padrão de
+  Ajustes. O histórico não muda (escalação e pagamentos ficam dentro da pelada). (b) A chamada **em andamento não se perde**: sair
+  da tela, fechar o app ou tocar de novo em "Nova pelada" mantém o que já foi marcado para o dia. "Novo sorteio" e
+  "Descartar sorteio" também mantêm os marcados, porque é a mesma pelada. (c) A chamada guarda `sessionId` (pelada sorteada com
+  ela; `null` = ainda não sorteada) e `after` (última pelada encerrada quando foi aberta). Sem pelada ativa, a que já
+  tem `sessionId` venceu e é trocada por uma em branco, mesmo vinda da nuvem. Chamada de versão antiga (sem `sessionId`)
+  também, se já houver pelada encerrada. (d) **Vários admins (RN-133):** a mescla campo a campo só vale para a mesma
+  chamada (mesmo `after`). Se um lado já abriu a nova, ela vale inteira, sem trazer de volta os marcados da antiga; uma
+  chamada em branco nunca apaga a que outro admin já começou. Regras: `newCall` e `currentCall` (`setup.js`) e
+  `mergeCall` (`src/cloud/diff.js`).
 - **RN-09** A tela mostra em tempo real: total de linha, total de goleiros, total geral, nº de equipes e
   o plano ("X equipes completas de N + 1 em formação com R").
 - **RN-10** Configurações por pelada: N (2 a 15, padrão 5). *(Até 2026-11-20 havia também "sortear com ou sem
@@ -781,7 +793,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   registro único na nuvem. Para um admin que ficou sem sinal não apagar o que outro gravou, o aparelho guarda a
   versão em que se baseou e, ao enviar, lê a nuvem e **mescla em três vias**: aportes/acertos/ciclos item a item
   (o que cada um incluiu fica, o que um excluiu sai), demais campos pelo lado que mudou; conflito real no mesmo
-  campo fica com quem está enviando. A gravação usa `admin_save_app_state_v2`, que só grava se a versão da nuvem
+  campo fica com quem está enviando (a chamada de presença segue também a RN-152). A gravação usa `admin_save_app_state_v2`, que só grava se a versão da nuvem
   não mudou no meio (senão o app lê e mescla de novo). Enquanto o `schema.sql` novo não for rodado no Supabase, o
   app mescla do mesmo jeito e grava pela função antiga. Pagamentos e resultados de jogo continuam com o controle
   por pelada (RN-115).
@@ -834,7 +846,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 226 testes)
+## 18. Testes automatizados (cobertura atual: 236 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -849,6 +861,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |
 | `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, lesão, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
+| `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 

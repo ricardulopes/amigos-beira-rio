@@ -92,6 +92,50 @@ export function goalkeeperNote(gkCount, teamCount) {
   return `Um goleiro para cada time; ${gkCount - teamCount} aguarda(m) time.`;
 }
 
+// ------------------------------------------------------------------ RN-152: cada pelada tem a sua chamada
+
+/**
+ * Chamada em branco: ninguém marcado (linha e goleiros), sem pagamentos, título ou horário.
+ * - `after`: id da última pelada encerrada quando esta chamada foi aberta. Identifica a chamada e é igual em todos
+ *   os aparelhos (a mescla da nuvem usa isso para não misturar chamadas de dias diferentes);
+ * - `sessionId`: pelada sorteada com esta chamada (null = ainda não sorteada).
+ */
+export function newCall(settings = {}, after = null) {
+  return {
+    after,
+    sessionId: null,
+    selected: [],
+    gkOrder: [],
+    payments: {},
+    title: '',
+    scheduled: '',
+    config: { linePerTeam: clampLinePerTeam(settings.linePerTeam ?? DEFAULT_LINE_PER_TEAM) },
+  };
+}
+
+/**
+ * Chamada que vale agora (RN-152). Puro: devolve a própria `call` quando ela continua valendo.
+ * - com pelada ativa (rascunho ou ao vivo), a chamada é a dela;
+ * - sem pelada ativa, a que já foi usada num sorteio venceu: começa uma em branco;
+ * - a ainda não sorteada continua (sair da tela e voltar não apaga nada);
+ * - chamada de versão antiga (sem `sessionId`) com pelada já encerrada é sobra da anterior: começa em branco.
+ */
+export function currentCall({ setup, sessions = [], activeSessionId = null, settings = {} }) {
+  const lastFinished = sessions
+    .filter((s) => s.status === 'finished')
+    .reduce((a, b) => (a && (a.finishedAt || '') >= (b.finishedAt || '') ? a : b), null);
+  const active = sessions.find((s) => s.id === activeSessionId);
+  // A pelada ativa pode ainda não ter chegado da nuvem: na dúvida, a chamada é mantida.
+  if (activeSessionId && active?.status !== 'finished') {
+    const call = setup || newCall(settings, lastFinished?.id);
+    return call.sessionId === activeSessionId ? call : { ...call, sessionId: activeSessionId };
+  }
+  if (!setup) return newCall(settings, lastFinished?.id);
+  if (setup.sessionId) return newCall(settings, setup.sessionId);
+  if (setup.sessionId === undefined) return lastFinished ? newCall(settings, lastFinished.id) : { ...setup, sessionId: null };
+  return setup;
+}
+
 // ------------------------------------------------------------------ RN-150: limite de 25 de linha na chamada
 
 const LIMIT_MSG = `Limite de ${MAX_LINE_PLAYERS} jogadores de linha (5 times de 5). Desmarque alguém antes de marcar outro.`;

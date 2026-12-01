@@ -30,6 +30,7 @@ export { createRng } from './rng.js';
 export { drawTeams, planTeamSizes, exitGroups, optimizeOrder, orderCost, staggerPattern, incompleteTarget, assignGoalkeepers, WEIGHTS } from './draw.js';
 export { LIMITS, clampLinePerTeam, clampTolerance, clampTransferQty, planParticipation, goalkeeperNote, toleranceInfo, defaultTitle, prepareDraw,
   goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperPreview,
+  newCall, currentCall,
   lineSelectedCount, lineLimitStatus, toggleCallSelection, selectForCall, selectAllLine } from './setup.js';
 export {
   DEFAULT_CONFIG, RuleError, createSession, redraw, startSession, finishSession,

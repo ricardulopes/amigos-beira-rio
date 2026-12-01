@@ -49,7 +49,9 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   tactics.js     atribuição de função (1 função por jogador; b-matching) e desvio tático
   rng.js         gerador com semente (testes reprodutíveis)
   draw.js        sorteio (simulated annealing), goleiros, ordem estratégica, grupos de saída
-  setup.js       plano da pelada, aviso de goleiros, tolerância, limites (clamp*), prepareDraw
+  setup.js       plano da pelada, aviso de goleiros, tolerância, limites (clamp*), prepareDraw;
+                 chamada do dia (RN-152): `newCall` zera, `currentCall` descarta a da pelada encerrada. Na UI, leia
+                 sempre por `setupState()`, nunca `app.db.setup` direto
   session.js     estado da pelada: criação, consultas, validate(), transact(), utilitários internos;
                  goleiros (RN-134 a RN-137): um por time pela ordem de chegada (campo → PRO → RE…), sobra em
                  `gkQueue`; `syncGoalkeepers` no transact põe goleiro solto no 1º time sem goleiro.
@@ -69,7 +71,7 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix/modo teste
                  (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, reset (RN-118 a RN-128);
                  proteções: ranking guardado, reabrir ciclo, acerto da festa, zerar seguro (RN-129 a RN-132)
-src/cloud/diff.js  mescla em três vias das configurações entre admins (RN-133, `mergeAppState`)
+src/cloud/diff.js  mescla em três vias das configurações entre admins (RN-133, `mergeAppState`; chamada: `mergeCall`, RN-152)
 src/storage/   persistência (storage.js): esquema, pilha de desfazer, exportar/importar backup
 src/ui/        APRESENTAÇÃO E ORQUESTRAÇÃO
   state.js       estado da UI, save(), sessão ativa, modal, toast, navegação
@@ -167,7 +169,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 226 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 236 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para
