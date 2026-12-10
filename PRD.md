@@ -722,7 +722,7 @@ Pix e modo teste ficam nos ajustes do grupo (`app_state.settings.finance`), grav
   atleta pode ter histórico como linha e como goleiro. "Jogos realizados" = peladas iniciadas no período.
 - **RN-119 — Taxa e pagamento do dia.** Linha paga **R$ 18** por pelada (R$ 15 operacional + R$ 3 retidos para o
   cashback). Goleiro é **isento** (não aceita Pix/Cartão/Dinheiro; aparece como "Isento (goleiro)"). O admin marca,
-  por pelada, **Pix**, **Cartão** (maquininha), **Dinheiro** (incluído em 2026-11-20) ou **Isento**; sem marcação = pendente. Tocar de novo na forma
+  por pelada, **Pix**, **Cartão** (maquininha), **Dinheiro** (incluído em 2026-11-20) ou **Isento**; sem marcação = pendente. *(Desde a RN-156 o "Isento" de linha não é mais registrado.)* Tocar de novo na forma
   marcada volta a pendente. O pagamento não é movimentação de jogo: não vai para o desfazer e desfazer um
   resultado não apaga pagamentos.
 - **RN-120 — Cashback.** Cada presença como linha **paga** (Pix, Cartão ou Dinheiro) soma **R$ 3** ao cashback do
@@ -805,7 +805,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   passa para a pelada no sorteio (só linha presente; desmarcar a presença descarta o pagamento). Com a pelada em
   rascunho ou ao vivo, o botão mexe direto no pagamento da pelada (o mesmo da aba Caixa), então dá para marcar no
   intervalo. Pelada encerrada só se ajusta pela aba Caixa (para não misturar com a chamada da próxima). Isento de
-  linha continua só na aba Caixa. Exige o PIN mestre, como todo pagamento.
+  linha não existe mais (RN-156). Exige o PIN mestre, como todo pagamento.
 - **RN-140 — Fechamento de caixa** *(2026-11-20)*. A aba **Caixa do dia** mostra, para a pelada escolhida: por forma
   (Pix, Cartão, Dinheiro) a quantidade de atletas e o valor; os **pendentes** (quantidade, valor e nomes) e a
   **soma geral**, conferida com o esperado (linha presente × R$ 18, sem os isentos). Recebido + pendente = esperado;
@@ -858,6 +858,14 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   troca para ordem alfabética; só essas duas ordens, escolha válida só nesta tela/aparelho (livre, só leitura). (d)
   Tocar em qualquer linha continua abrindo o detalhe do atleta. Regras em `cashbackTable(..., query, sort)` e
   `presenceText` (`src/domain/finance.js`).
+- **RN-156 — Sem "Isento" para atleta de linha** *(pedido do dono em 2026-12-10; altera a RN-119 e a RN-139)*. Na aba
+  Caixa (Caixa do dia), o pagamento de cada atleta de linha tem só **Pix**, **Cartão** e **Dinheiro**, os mesmos botões
+  da chamada; o botão **Isento** saiu. O domínio também recusa "Isento" para linha (`setPayment`), então nenhum caminho
+  grava um isento novo. Goleiro continua **isento da taxa** ("Isento (goleiro)", sem botões; cashback por aportes).
+  **Histórico preservado:** um "Isento" de linha gravado antes continua valendo como era (não gera cashback, fica fora
+  do esperado no fechamento de caixa, que mostra "X de linha isento(s)" só quando houver) e aparece na linha do atleta
+  como "Isento (registro antigo)"; tocar em Pix, Cartão ou Dinheiro troca, e tocar de novo volta a pendente. Na
+  conferência de 2026-12-10, as 4 peladas gravadas não tinham nenhum atleta de linha marcado como isento.
 
 ---
 
@@ -895,7 +903,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 251 testes)
+## 18. Testes automatizados (cobertura atual: 253 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -909,10 +917,10 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/admin.test.js` | Senha master de estrelas (RN-149: admin comum não altera nível, senha master altera, cadastro novo e importações também pedem), formato do PIN mestre, visitante só vê/compartilha/exporta × PIN mestre para qualquer alteração, sem código do jogador, acesso de 12 h; lista oficial embutida; leitura da lista em lote (formatos, "Felipe 2", erros), mesclar, X, jogador novo incompleto, ida e volta, substituir |
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |
 | `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, lesão, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
-| `tests/finance.test.js` | Financeiro (RN-118 a RN-132): cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
+| `tests/finance.test.js` | Financeiro (RN-118 a RN-132): linha só registra Pix/Cartão/Dinheiro e isento antigo preservado (RN-156), cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
 | `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
-| `tests/caixa.test.js` | Aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
+| `tests/caixa.test.js` | Botões de pagamento do Caixa do dia só Pix/Cartão/Dinheiro, sem Isento (RN-156); aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
 | `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 

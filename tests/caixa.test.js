@@ -80,3 +80,16 @@ suite('Caixa — aba Cashback (RN-153)', () => {
     assert.ok(/^app\.ui\.stmtPid = null;$/m.test(app), 'a aba abre na tabela, sem reabrir sozinha o último atleta');
   });
 });
+
+suite('Caixa do dia — formas de pagamento (RN-156)', () => {
+  test('Botões de pagamento do atleta de linha: só Pix, Cartão e Dinheiro (sem "Isento")', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const cash = fnBody(views, 'cashTab');
+    assert.ok(cash, 'cashTab não encontrada');
+    assert.ok(/\$\{CALL_PAYMENT_METHODS[^\n]*\n\s*\.map\(\(m\) => `<button class="chip[^`]*data-act="pay-set"/.test(cash), 'botões vêm da lista Pix/Cartão/Dinheiro');
+    assert.ok(!/Object\.keys\(PAYMENT_METHODS\)/.test(cash), 'não lista todas as formas (que incluem Isento)');
+    assert.ok(!/data-m="exempt"/.test(cash), 'nenhum botão de Isento');
+    const call = fnBody(views, 'callPayButtons') || views.slice(views.indexOf('class="call-pay"') - 200, views.indexOf('class="call-pay"') + 400);
+    assert.ok(/CALL_PAYMENT_METHODS\.map/.test(call), 'na chamada também só as três formas');
+  });
+});

@@ -531,6 +531,8 @@ export function setPayment(state, pid, method) {
   if (!p) throw new RuleError('Este atleta não participou desta pelada.');
   if (method !== null && !PAYMENT_METHODS[method]) throw new RuleError('Forma de pagamento inválida.');
   if (p.type === 'gk' && method && method !== 'exempt') throw new RuleError('Goleiro é isento da taxa de jogo. Use "Aporte" para o cashback dele.');
+  // RN-156: atleta de linha só registra Pix, Cartão ou Dinheiro (o "Isento" de linha saiu); "Isento" antigo continua lido.
+  if (p.type !== 'gk' && method && !CALL_PAYMENT_METHODS.includes(method)) throw new RuleError('Para atleta de linha, registre Pix, Cartão ou Dinheiro.');
   const s = clone(state);
   s.payments = { ...(s.payments || {}) };
   if (method) s.payments[pid] = method;
@@ -595,7 +597,7 @@ export function resetCycle({ sessions = [], finance = {}, confirm }, now = new D
 
 // ---------------------------------------------------------------- pagamento na chamada (RN-139)
 
-/** Formas de pagamento oferecidas na chamada (botões rápidos). Isento fica só na aba Caixa. */
+/** Formas de pagamento do atleta de linha (RN-139/RN-156): as mesmas na chamada e na aba Caixa. Não há mais "Isento" de linha. */
 export const CALL_PAYMENT_METHODS = ['pix', 'card', 'cash'];
 
 /**

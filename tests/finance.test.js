@@ -7,7 +7,7 @@ import {
   cycleRanking, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution,
   resetPreview, resetCycle, validate, cycleList, currentCycle, closeCycle, startCycle, suggestCycleLabel, FIRST_CYCLE_ID, NEXT_CYCLE,
   isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, resetWord,
-  CALL_PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
+  CALL_PAYMENT_METHODS, PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
 } from '../src/domain/index.js';
 
 /** Fecha o ciclo aberto e abre outro (datas explícitas). */
@@ -250,7 +250,7 @@ suite('Financeiro — pagamentos do dia e reset', () => {
     s = setPayment(s, ids[0], 'pix').state;
     s = setPayment(s, ids[1], 'pix').state;
     s = setPayment(s, ids[2], 'card').state;
-    s = setPayment(s, ids[3], 'exempt').state;
+    s = { ...s, payments: { ...s.payments, [ids[3]]: 'exempt' } }; // registro antigo (antes da RN-156)
     s = setPayment(s, ids[4], 'cash').state;
     const p = paymentSummary(s);
     assert.deepEqual([p.pix, p.card, p.cash, p.pending, p.exempt], [2, 1, 1, 5, 1 + 2]);
@@ -483,8 +483,9 @@ suite('Financeiro — pagamento na chamada e fechamento de caixa (RN-139, RN-140
 
   test('Fechamento de caixa: por forma, pendentes listados e soma geral batendo com o esperado', () => {
     let s = mkSession([5, 5], { goalkeepers: 2 });
-    const marks = { T1P1: 'pix', T1P2: 'pix', T1P3: 'pix', T1P4: 'card', T1P5: 'card', T2P1: 'cash', T2P2: 'exempt' };
+    const marks = { T1P1: 'pix', T1P2: 'pix', T1P3: 'pix', T1P4: 'card', T1P5: 'card', T2P1: 'cash' };
     for (const [pid, m] of Object.entries(marks)) s = setPayment(s, pid, m).state;
+    s = { ...s, payments: { ...s.payments, T2P2: 'exempt' } }; // isento de linha antigo (antes da RN-156)
     const r = cashReport(s);
     assert.deepEqual(r.methods.map((m) => [m.method, m.count, m.cents]), [['pix', 3, 3 * fee], ['card', 2, 2 * fee], ['cash', 1, fee]]);
     assert.deepEqual(r.pending.map((x) => x.pid).sort(), ['T2P3', 'T2P4', 'T2P5']);
@@ -506,10 +507,24 @@ suite('Financeiro — pagamento na chamada e fechamento de caixa (RN-139, RN-140
     assert.equal(formatMoney(done.total), formatMoney(9 * fee));
   });
 
+  test('RN-156: atleta de linha só registra Pix, Cartão ou Dinheiro; "Isento" antigo continua lido; goleiro segue isento', () => {
+    assert.deepEqual(CALL_PAYMENT_METHODS.map((m) => PAYMENT_METHODS[m]), ['Pix', 'Cartão', 'Dinheiro']);
+    let s = mkSession([5], { gks: [1] });
+    assert.throws(() => setPayment(s, 'T1P1', 'exempt'), /Pix, Cartão ou Dinheiro/);
+    for (const m of CALL_PAYMENT_METHODS) assert.equal(setPayment(s, 'T1P1', m).state.payments.T1P1, m);
+    assert.equal(setPayment(s, 'T1G1', 'exempt').state.payments.T1G1, 'exempt', 'goleiro continua isento');
+    assert.throws(() => setPayment(s, 'T1G1', 'pix'), /Goleiro é isento/);
+    s = { ...s, payments: { T1P2: 'exempt' } }; // registro antigo
+    assert.equal(paymentSummary(s).rows.find((r) => r.pid === 'T1P2').method, 'exempt', 'histórico preservado');
+    assert.equal(cashReport(s).exemptLine, 1);
+    assert.equal(setPayment(s, 'T1P2', 'pix').state.payments.T1P2, 'pix', 'dá para trocar o antigo por uma forma paga');
+    assert.equal(setPayment(s, 'T1P2', null).state.payments.T1P2, undefined, 'ou voltar a pendente');
+  });
+
   test('Fechamento de caixa segue a regra do cashback: só pago gera os R$ 3 (RN-120 intacta)', () => {
     let s = mkSession([5]);
     s = setPayment(s, 'T1P1', 'cash').state;
-    s = setPayment(s, 'T1P2', 'exempt').state;
+    s = { ...s, payments: { ...s.payments, T1P2: 'exempt' } }; // registro antigo (antes da RN-156)
     const recs = attendanceRecords([{ ...s, createdAt: '2026-11-20T20:00:00' }], {});
     assert.equal(recs.filter((x) => x.credited).length, 1);
     assert.equal(cashReport(s).total, fee);

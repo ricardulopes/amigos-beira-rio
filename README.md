@@ -113,7 +113,7 @@ Aba **Caixa** (💲 na barra de baixo). O **1º ciclo oficial** já está valend
 as peladas registradas antes disso fazem parte dele.
 - **Presença:** quem está na pelada ganha uma presença quando ela é **iniciada** (sorteio não iniciado não conta).
 - **Linha:** R$ 18 por pelada (R$ 15 operacional + R$ 3 de cashback). Cada presença **paga** (Pix, Cartão ou
-  Dinheiro) soma **R$ 3** ao cashback; pendente ou Isento não soma (o crédito aparece quando o pagamento é marcado).
+  Dinheiro) soma **R$ 3** ao cashback; pendente não soma (o crédito aparece quando o pagamento é marcado).
 - **Goleiros:** contam presença (ranking Top 4), são isentos da taxa e **nunca** geram os R$ 3 automáticos; o
   cashback deles vem só de **aportes livres** (ex.: R$ 30, R$ 50) lançados pelo admin.
 - **Festa (R$ 300):** o cashback abate a taxa; paga-se só a diferença. O cashback só zera quando o admin inicia
@@ -149,7 +149,7 @@ as peladas registradas antes disso fazem parte dele.
   pede o horário de encerramento (campo vazio; o botão "Usar horário atual" preenche se for agora) e só encerra depois
   que você confirma. Depois de "Encerrar", aparece a confirmação final "Sim, encerrar às HH:MM".
 - **Novo sorteio com times já formados** pede confirmação ("Sim, refazer sorteio"); o 1º sorteio da pelada é direto.
-- **Admin (PIN mestre):** **Caixa do dia** (marcar Pix, Cartão, Dinheiro ou Isento de cada atleta, com o **fechamento de
+- **Admin (PIN mestre):** **Caixa do dia** (marcar Pix, Cartão ou Dinheiro de cada atleta de linha — não há mais "Isento"; goleiros são isentos —, com o **fechamento de
   caixa**: atletas e valor por forma, pendentes com nomes e soma geral conferida com o esperado; atalho
   "💰 Pagamentos" no sorteio e em "⋯ Mais" na partida), **Aportes** e, em **Ajustes → Financeiro e Pix**,
   configurar o Pix/QR Code e **🧹 Zerar lançamentos de teste** (apaga peladas, presenças, pagamentos e aportes;

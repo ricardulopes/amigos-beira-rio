@@ -714,15 +714,16 @@ function cashTab() {
   const chips = list.slice(0, 8).map((x) => `<button class="chip ${x.id === s.id ? 'on' : ''}" data-act="fpay-pick" data-id="${esc(x.id)}">${dateShort(x.createdAt)}${x.status === 'live' ? ' ●' : ''}</button>`).join('');
   const row = (r) => (r.type === 'gk'
     ? `<li class="pay-row"><span class="name">🧤 ${esc(r.name)}</span><span class="pill">Isento (goleiro)</span><button class="btn small" data-act="contrib-new" data-pid="${esc(r.pid)}">+ Aporte</button></li>`
-    : `<li class="pay-row ${r.method ? '' : 'pending'}"><span class="name">${esc(r.name)}</span><div class="pay-chips">${Object.keys(PAYMENT_METHODS)
-      .map((m) => `<button class="chip ${r.method === m ? 'on' : ''}" data-act="pay-set" data-sid="${esc(s.id)}" data-pid="${esc(r.pid)}" data-m="${r.method === m ? '' : m}">${PAYMENT_METHODS[m]}</button>`).join('')}</div></li>`);
+    : `<li class="pay-row ${r.method ? '' : 'pending'}"><span class="name">${esc(r.name)}</span><div class="pay-chips">${CALL_PAYMENT_METHODS // RN-156: só Pix, Cartão e Dinheiro
+      .map((m) => `<button class="chip ${r.method === m ? 'on' : ''}" data-act="pay-set" data-sid="${esc(s.id)}" data-pid="${esc(r.pid)}" data-m="${r.method === m ? '' : m}">${PAYMENT_METHODS[m]}</button>`).join('')}${
+      r.method === 'exempt' ? '<span class="pill">Isento (registro antigo)</span>' : ''}</div></li>`);
   const closed = closedCycleOf(s, financeSettings(app.db.settings));
   return `<div class="chips scroll-x">${chips}</div>
     <p class="small"><b>${esc(s.title)}</b>${s.status === 'draft' ? ' · <span class="warn-text">sorteio ainda não iniciado (a presença conta quando a pelada começa)</span>' : ''}</p>
     ${closed ? `<p class="alert warn small">🔒 Pelada do ciclo "${esc(closed.label)}", já encerrado. Mudar um pagamento aqui altera o cashback desse período e pede confirmação.</p>` : ''}
     ${cashClosing(s, p)}
     <ul class="list pay-list">${p.rows.map(row).join('')}</ul>
-    <p class="muted small">Toque de novo na forma marcada para voltar a "pendente". Só a pelada paga (Pix, Cartão ou Dinheiro) soma ${formatMoney(FINANCE_RULES.cashbackPerGame)} ao cashback; pendente e isento não somam.</p>`;
+    <p class="muted small">Toque de novo na forma marcada para voltar a "pendente". Só a pelada paga (Pix, Cartão ou Dinheiro) soma ${formatMoney(FINANCE_RULES.cashbackPerGame)} ao cashback; pendente não soma. Goleiros são isentos.</p>`;
 }
 
 /** RN-140: fechamento de caixa do dia — por forma, pendentes e soma geral conferida com o esperado. */
