@@ -474,9 +474,9 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .tbl.cbt th, .tbl.cbt td { padding: 9px 4px; }
 .tbl.cbt th:first-child, .tbl.cbt td:first-child { padding-left: 10px; }
 .tbl.cbt th:last-child, .tbl.cbt td:last-child { padding-right: 10px; }
-.tbl.cbt thead th:nth-child(2) { width: 29%; }
+.tbl.cbt thead th:nth-child(2) { width: 27%; }
 .tbl.cbt thead th:nth-child(3) { width: 17%; }
-.tbl.cbt thead th:nth-child(4) { width: 20%; }
+.tbl.cbt thead th:nth-child(4) { width: 18%; }
 .tbl.cbt td.pres { white-space: nowrap; }
 .tbl.cbt td.pres .pct { color: var(--muted); font-size: 12px; }
 .cb-sort { margin-top: 10px; }
@@ -486,6 +486,15 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .tbl.cbt tbody tr[data-act] { cursor: pointer; }
 .tbl.cbt tbody tr[data-act]:active td { background: var(--line); }
 .tbl.cbt tr.sec th { background: var(--brand); color: #fff; font-size: 12px; font-weight: 800; box-shadow: inset 0 -3px 0 var(--abr-yellow); }
+/* RN-158: colocação por presença e linha de corte do próximo campeonato */
+.tbl.cbt td.who { padding-left: 38px; text-indent: -28px; } /* nome quebrado fica alinhado depois da colocação */
+.tbl.cbt td .rk { display: inline-block; width: 25px; margin-right: 3px; text-indent: 0; font-size: 11.5px; font-weight: 800; color: var(--brand-fg); font-variant-numeric: tabular-nums; }
+.tbl.cbt tr.out td, .tbl.cbt tr.out td.cb, .tbl.cbt tr.out td .rk { color: var(--muted); }
+.tbl.cbt tr.out td.who { font-weight: 500; }
+.tbl.cbt tr.cut td { padding: 0 10px; height: 18px; border-bottom: 0; background: none; text-align: center; background-image: linear-gradient(var(--brand-fg), var(--brand-fg)); background-size: 100% 2px; background-position: center; background-repeat: no-repeat; }
+.tbl.cbt tr.cut td span { padding: 0 8px; background: var(--surface); color: var(--brand-fg); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.cb-legend { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--muted); }
+.cb-legend .cut-mark { flex: 0 0 18px; height: 2px; background: var(--brand-fg); }
 .stmt-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 18px; }
 .party { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--info-bg); font-size: 14.5px; }
 .party.paid { background: color-mix(in srgb, var(--abr-yellow) 30%, var(--surface)); }

@@ -9,7 +9,7 @@ import {
   vestOf, vestName, incomingVest, outGallery, gameBoard, drawLineup, historyRanking, RANKING_PERIODS, RANKING_SORTS, RANKING_MIN_GAMES,
   financeSettings, cyclesAvailable, cycleRanking, cycleList, NEXT_CYCLE, statement, paymentSummary, formatMoney, PAYMENT_METHODS, FINANCE_RULES,
   CALL_PAYMENT_METHODS, lineLimitStatus, callPaymentOf, cashReport,
-  groupCashback, closedCycleOf, reopenInfo, financeAthletes, cashbackTable, usesGkQueue, goalkeeperPreview,
+  groupCashback, closedCycleOf, reopenInfo, financeAthletes, cashbackTable, ordinal, usesGkQueue, goalkeeperPreview,
 } from '../domain/index.js';
 
 export const CLUB_NAME = 'Amigos Beira Rio';
@@ -631,12 +631,16 @@ function cashbackTableView(f) {
   const sort = app.ui.cbSort === 'alpha' ? 'alpha' : 'presence';
   const tb = cashbackTable(app.db.players, app.db.sessions, f, app.ui.financeQuery, sort);
   const money = (c) => formatMoney(c).replace('R$ ', '');
-  const row = (r) => `<tr data-act="stmt-pick" data-id="${esc(r.pid)}">
-      <td class="who"><span class="name">${esc(r.name)}</span>${r.removed ? '<small class="muted"> (fora do cadastro)</small>' : ''}</td>
+  // RN-158: colocação por presença à esquerda do nome; quem está abaixo do corte fica esmaecido.
+  const row = (r) => `<tr data-act="stmt-pick" data-id="${esc(r.pid)}" class="${r.qualified ? 'in' : 'out'}">
+      <td class="who"><span class="rk">${r.position ? ordinal(r.position) : '–'}</span><span class="name">${esc(r.name)}</span>${r.removed ? '<small class="muted"> (fora do cadastro)</small>' : ''}</td>
       <td class="num pres">${r.count}<small>/${r.total}</small> <span class="pct">· ${r.pct}%</span></td>
       <td class="num">${r.contribCents ? money(r.contribCents) : '<span class="muted">—</span>'}</td>
       <td class="num cb">${money(r.cashbackCents)}</td></tr>`;
-  const section = (title, rows) => `<tr class="sec"><th colspan="4" scope="colgroup">${title} (${rows.length})</th></tr>${rows.map(row).join('')
+  // RN-158: na ordem por presença, uma linha de corte separa os classificados (top 4 no gol, top 32 na linha) dos demais.
+  const cutRow = (top) => `<tr class="cut" aria-hidden="true"><td colspan="4"><span>Corte · top ${top}</span></td></tr>`;
+  const body = (rows, top) => rows.map((r, i) => (sort === 'presence' && i > 0 && rows[i - 1].qualified && !r.qualified ? cutRow(top) : '') + row(r)).join('');
+  const section = (title, rows, top) => `<tr class="sec"><th colspan="4" scope="colgroup">${title} (${rows.length})</th></tr>${body(rows, top)
     || '<tr><td colspan="4" class="muted small">Ninguém encontrado.</td></tr>'}`;
   const empty = !tb.goalkeepers.length && !tb.line.length;
   // RN-155: só duas ordens — Presença (padrão) e A–Z.
@@ -647,9 +651,10 @@ function cashbackTableView(f) {
   return `<p class="small"><b>${esc(tb.cycle.label)}</b> · ${cyclePeriod(tb.cycle)} · <b>${tb.cycle.total}</b> jogo(s) realizados. Toque num atleta para ver o detalhe.</p>
     <input id="fsearch" class="search" type="search" placeholder="Pesquisar atleta" value="${esc(app.ui.financeQuery || '')}" data-input="fsearch" autocomplete="off">
     ${seg}
+    <p class="cb-legend small"><span class="cut-mark" aria-hidden="true"></span>Corte: top ${tb.cut.gk} goleiros e top ${tb.cut.line} linha por presença. Empate: ordem alfabética; abaixo do corte, em cinza.</p>
     ${empty ? '<div class="card empty">Nenhum atleta encontrado.</div>' : `<table class="tbl cbt">
       <thead><tr><th>Atleta</th><th class="num">Presença</th><th class="num">Aportes</th><th class="num">Cashback</th></tr></thead>
-      <tbody>${section('🧤 Goleiros', tb.goalkeepers)}${section('Linha', tb.line)}</tbody>
+      <tbody>${section('🧤 Goleiros', tb.goalkeepers, tb.cut.gk)}${section('Linha', tb.line, tb.cut.line)}</tbody>
     </table>`}
     <p class="muted small">Presença = presenças ÷ jogos realizados no ciclo. Valores em R$. Cashback = ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga na linha + aportes; presença no gol não gera cashback.</p>`;
 }

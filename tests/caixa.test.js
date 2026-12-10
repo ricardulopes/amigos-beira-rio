@@ -46,7 +46,7 @@ suite('Caixa — aba Cashback (RN-153)', () => {
     const views = await readSource('../src/ui/views.js');
     const tv = fnBody(views, 'cashbackTableView');
     assert.ok(/cashbackTable\(app\.db\.players, app\.db\.sessions, f, app\.ui\.financeQuery, sort\)/.test(tv), 'a tabela vem do domínio, com busca e ordem');
-    assert.ok(tv.indexOf("section('🧤 Goleiros', tb.goalkeepers)") < tv.indexOf("section('Linha', tb.line)"), 'goleiros vêm antes da linha');
+    assert.ok(tv.indexOf("section('🧤 Goleiros', tb.goalkeepers") < tv.indexOf("section('Linha', tb.line"), 'goleiros vêm antes da linha');
     const head = tv.match(/<thead>([\s\S]*?)<\/thead>/)[1];
     assert.deepEqual([...head.matchAll(/>([^<>]+)<\/th>/g)].map((m) => m[1]), ['Atleta', 'Presença', 'Aportes', 'Cashback']);
     assert.ok(/\$\{r\.count\}<small>\/\$\{r\.total\}<\/small> <span class="pct">· \$\{r\.pct\}%<\/span>/.test(tv), 'presença no formato X/Y · Z%');
@@ -70,7 +70,7 @@ suite('Caixa — aba Cashback (RN-153)', () => {
 
   test('Tocar num atleta abre o detalhe; "← Tabela" volta para a tabela', async () => {
     const views = await readSource('../src/ui/views.js');
-    assert.ok(/<tr data-act="stmt-pick" data-id="\$\{esc\(r\.pid\)\}">/.test(fnBody(views, 'cashbackTableView')), 'linha da tabela sem ação de abrir o detalhe');
+    assert.ok(/<tr data-act="stmt-pick" data-id="\$\{esc\(r\.pid\)\}"[^>]*>/.test(fnBody(views, 'cashbackTableView')), 'linha da tabela sem ação de abrir o detalhe');
     assert.ok(/data-act="stmt-clear">← Tabela</.test(fnBody(views, 'statementTab')), 'detalhe sem botão de voltar à tabela');
     const app = await readSource('../src/ui/app.js');
     const pick = app.slice(app.indexOf("'stmt-pick': (d) => {"), app.indexOf("'stmt-clear': () => {"));
@@ -91,5 +91,21 @@ suite('Caixa do dia — formas de pagamento (RN-156)', () => {
     assert.ok(!/data-m="exempt"/.test(cash), 'nenhum botão de Isento');
     const call = fnBody(views, 'callPayButtons') || views.slice(views.indexOf('class="call-pay"') - 200, views.indexOf('class="call-pay"') + 400);
     assert.ok(/CALL_PAYMENT_METHODS\.map/.test(call), 'na chamada também só as três formas');
+  });
+});
+
+suite('Cashback — colocação e corte do próximo campeonato (RN-158)', () => {
+  test('Colocação à esquerda do nome, linha de corte na ordem por presença e legenda', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const css = await readSource('../css/app.css');
+    const tbl = fnBody(views, 'cashbackTableView');
+    assert.ok(/<td class="who"><span class="rk">\$\{r\.position \? ordinal\(r\.position\) : '–'\}<\/span><span class="name">/.test(tbl),
+      'colocação (1º, 2º…) antes do nome, vinda do domínio');
+    assert.ok(/class="\$\{r\.qualified \? 'in' : 'out'\}"/.test(tbl), 'quem está abaixo do corte é marcado (também no A–Z)');
+    assert.ok(/sort === 'presence' && i > 0 && rows\[i - 1\]\.qualified && !r\.qualified \? cutRow\(top\)/.test(tbl), 'linha de corte só na ordem por presença');
+    assert.ok(/section\('🧤 Goleiros', tb\.goalkeepers, tb\.cut\.gk\)/.test(tbl) && /section\('Linha', tb\.line, tb\.cut\.line\)/.test(tbl));
+    assert.ok(/Corte: top \$\{tb\.cut\.gk\} goleiros e top \$\{tb\.cut\.line\} linha por presença/.test(tbl), 'legenda curta da regra');
+    assert.ok(!/position\s*[-+]|i \+ 1\b.*º/.test(tbl), 'a tela não calcula colocação');
+    for (const sel of ['.tbl.cbt td .rk', '.tbl.cbt tr.out td', '.tbl.cbt tr.cut td', '.cb-legend']) assert.ok(css.includes(sel), `estilo ${sel}`);
   });
 });

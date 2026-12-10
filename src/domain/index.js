@@ -60,7 +60,7 @@ export {
   FINANCE_RULES, PAYMENT_METHODS, QR_MAX_CHARS, formatMoney, parseMoney, financeSettings, setPixConfig, setPixQr,
   semesterOf, semesterLabel, countedPeladas, paymentOf, attendanceRecords, FIRST_CYCLE_ID, NEXT_CYCLE, cycleList, cycleOfDate,
   currentCycle, cyclesAvailable, cycleRanking, suggestCycleLabel, closeCycle, startCycle, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution, resetPreview, resetCycle,
-  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, resetWord,
+  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, ordinal, resetWord,
   CALL_PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf,
 } from './finance.js';
 export { reconcileNames, namesReportSummary } from './names.js';

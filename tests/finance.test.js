@@ -6,7 +6,7 @@ import {
   FINANCE_RULES, formatMoney, parseMoney, financeSettings, setPixConfig, setPixQr, attendanceRecords, cyclesAvailable,
   cycleRanking, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution,
   resetPreview, resetCycle, validate, cycleList, currentCycle, closeCycle, startCycle, suggestCycleLabel, FIRST_CYCLE_ID, NEXT_CYCLE,
-  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, resetWord,
+  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, ordinal, resetWord,
   CALL_PAYMENT_METHODS, PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
 } from '../src/domain/index.js';
 
@@ -372,9 +372,9 @@ suite('Financeiro — proteções (RN-120, RN-129 a RN-132)', () => {
     const t = cashbackTable(players, s, f);
     assert.equal(t.sort, 'presence');
     assert.deepEqual(t.goalkeepers.map((r) => [r.name, r.presence]), [['Abel (Gol)', '3/4 · 75%'], ['Vito (Gol)', '1/4 · 25%']]);
-    // Zeca 3/4; Bia e Caio 2/4 (empate desempata pelo cashback: Caio 6,00 × Bia 3,00); Ary 1/4.
-    assert.deepEqual(t.line.map((r) => [r.name, r.presence, r.cashbackCents]), [
-      ['Zeca', '3/4 · 75%', 900], ['Caio', '2/4 · 50%', 600], ['Bia', '2/4 · 50%', 300], ['Ary', '1/4 · 25%', 300],
+    // Zeca 3/4; Bia e Caio 2/4 (RN-158: empate pela ordem alfabética — o cashback maior do Caio não conta); Ary 1/4.
+    assert.deepEqual(t.line.map((r) => [r.position, r.name, r.presence, r.cashbackCents]), [
+      [1, 'Zeca', '3/4 · 75%', 900], [2, 'Bia', '2/4 · 50%', 300], [3, 'Caio', '2/4 · 50%', 600], [4, 'Ary', '1/4 · 25%', 300],
     ]);
     const ids = [...t.goalkeepers, ...t.line].map((r) => r.pid);
     assert.equal(new Set(ids).size, ids.length, 'ninguém repetido entre as seções');
@@ -418,6 +418,57 @@ suite('Financeiro — proteções (RN-120, RN-129 a RN-132)', () => {
     assert.deepEqual(gone.goalkeepers.map((r) => [r.name, r.removed]), [['Davi (Gol)', true]], 'fora do cadastro: seção da última presença');
   });
 
+
+  test('RN-158: colocação 1º, 2º… e corte exato de 4 goleiros e 32 de linha por presença (empate: ordem alfabética)', () => {
+    assert.equal(ordinal(1), '1º');
+    assert.equal(ordinal(32), '32º');
+    // 6 goleiros e 36 de linha; presenças decrescentes com empates na fronteira (4º/5º no gol, 32º/33º na linha).
+    const pad = (i) => String(i).padStart(2, '0');
+    const gks = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6'].map((id, i) => G(id, `Gol ${String.fromCharCode(70 - i)}`)); // nomes F…A
+    const lines = Array.from({ length: 36 }, (_, i) => L(`L${pad(i + 1)}`, `Atleta ${pad(36 - i)}`)); // nomes invertidos
+    // presenças: G1=4, G2=3, G3=2, G4=G5=1 (empate no corte), G6=0. Linha: L01..L30 = 3; L31..L34 = 2 (empate no corte); L35 = 1; L36 = 0
+    const gkCount = { G1: 4, G2: 3, G3: 2, G4: 1, G5: 1, G6: 0 };
+    const lineCount = (i) => (i <= 30 ? 3 : i <= 34 ? 2 : i === 35 ? 1 : 0);
+    const s = [0, 1, 2, 3].map((k) => pel(`p${k}`, `2026-11-${10 + k}T09:00:00`, [
+      ...gks.filter((g) => gkCount[g.id] > k),
+      ...lines.filter((l, i) => lineCount(i + 1) > k),
+    ], { payments: Object.fromEntries(lines.map((l) => [l.id, k % 2 ? 'pix' : 'cash'])) }));
+    const f = addContribution(fin(), { pid: 'G5', name: 'Gol B', amount: '100', at: '2026-11-12T10:00:00' }).finance;
+    const t = cashbackTable([...gks, ...lines], s, f);
+    assert.deepEqual(t.cut, { gk: 4, line: 32 });
+    assert.deepEqual(t.goalkeepers.map((r) => [r.position, r.name, r.count, r.qualified]), [
+      [1, 'Gol F', 4, true], [2, 'Gol E', 3, true], [3, 'Gol D', 2, true],
+      [4, 'Gol B', 1, true], [5, 'Gol C', 1, false], // empate em 1: ordem alfabética decide (B antes de C)
+      [null, 'Gol A', 0, false], // sem presença: sem colocação
+    ]);
+    assert.equal(t.goalkeepers.filter((r) => r.qualified).length, 4, 'exatamente 4 goleiros dentro');
+    assert.ok(t.cutTie.gk, 'empate na fronteira do gol sinalizado');
+    const gkB = t.goalkeepers.find((r) => r.name === 'Gol B');
+    assert.equal(gkB.cashbackCents, 10000, 'aporte não muda a colocação');
+    assert.equal(t.line.filter((r) => r.qualified).length, 32, 'exatamente 32 de linha dentro');
+    assert.deepEqual(t.line.map((r) => r.position), [...Array.from({ length: 35 }, (_, i) => i + 1), null]);
+    const at = (pos) => t.line.find((r) => r.position === pos);
+    assert.deepEqual([at(32).count, at(33).count], [2, 2], 'empate de presença na fronteira da linha');
+    assert.ok(at(31).name.localeCompare(at(32).name, 'pt-BR') < 0 && at(32).name.localeCompare(at(33).name, 'pt-BR') < 0, 'empate: ordem alfabética');
+    assert.ok(at(32).qualified && !at(33).qualified);
+    assert.ok(t.cutTie.line);
+    for (const r of t.line) if (r.position) assert.ok(r.qualified === r.position <= 32);
+  });
+
+  test('RN-158: A–Z e busca mantêm a colocação e o corte calculados por presença', () => {
+    const players = [L('zeca', 'Zeca'), L('ary', 'Ary'), L('bia', 'Bia'), G('vito', 'Vito (Gol)'), G('abel', 'Abel (Gol)')];
+    const s = [
+      pel('a', '2026-11-22T09:00:00', [L('zeca', 'Zeca'), L('bia', 'Bia'), G('vito', 'Vito (Gol)')]),
+      pel('b', '2026-11-29T09:00:00', [L('zeca', 'Zeca'), L('ary', 'Ary'), G('vito', 'Vito (Gol)'), G('abel', 'Abel (Gol)')]),
+    ];
+    const p = cashbackTable(players, s, fin());
+    const a = cashbackTable(players, s, fin(), '', 'alpha');
+    const key = (r) => [r.name, r.position, r.qualified];
+    assert.deepEqual(p.line.map(key), [['Zeca', 1, true], ['Ary', 2, true], ['Bia', 3, true]]);
+    assert.deepEqual(a.line.map(key), [['Ary', 2, true], ['Bia', 3, true], ['Zeca', 1, true]], 'A–Z só muda a ordem de exibição');
+    assert.deepEqual(a.goalkeepers.map(key), [['Abel (Gol)', 2, true], ['Vito (Gol)', 1, true]]);
+    assert.deepEqual(cashbackTable(players, s, fin(), 'bia').line.map(key), [['Bia', 3, true]], 'busca mostra a colocação real');
+  });
   test('Goleiro excluído do cadastro que só tem aportes continua com extrato acessível', () => {
     const f = addContribution(fin(), { pid: 'gk-x', name: 'Goleiro X', amount: '50' }).finance;
     const list = financeAthletes([{ id: 'ana', name: 'Ana' }], [pel('a', '2026-08-02T09:00:00', [L('bia', 'Bia')])], f);

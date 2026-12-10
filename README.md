@@ -128,8 +128,10 @@ as peladas registradas antes disso fazem parte dele.
   só dá enquanto ele estiver vazio.
 - **Cashback (qualquer pessoa):** tabela geral com **🧤 Goleiros** em cima e **Linha** embaixo (cada atleta uma vez só),
   com a busca por nome. Colunas: **Presença** (presenças / jogos realizados no ciclo e o %, ex.: `3/4 · 75%`),
-  **Aportes** e **Cashback** (R$). Ordem padrão **por presença** (quem mais veio primeiro); o seletor
-  **Por presença | A–Z** troca para ordem alfabética. Toque num atleta para ver o detalhe (peladas, lançamentos, aportes, quanto falta para a festa e períodos
+  **Aportes** e **Cashback** (R$). Ordem padrão **por presença** (quem mais veio primeiro; empate, ordem alfabética); o seletor
+  **Por presença | A–Z** troca para ordem alfabética. À esquerda de cada nome aparece a **colocação** (`1º`, `2º`…) por
+  presença, que continua visível em A–Z. A **linha de corte** do próximo campeonato separa os **4 primeiros goleiros** e os
+  **32 primeiros de linha** (só presença conta; empate na fronteira, ordem alfabética); quem está abaixo fica em cinza. Toque num atleta para ver o detalhe (peladas, lançamentos, aportes, quanto falta para a festa e períodos
   anteriores) e em **← Tabela** para voltar. O admin registra no detalhe o **acerto da festa** de cada período.
 - **Pix:** chave, "Copia e Cola" e QR Code da tesouraria, com botão de copiar (também no atalho 💠 da tela inicial).
 - **Na chamada (admin):** na frente de cada atleta de linha marcado há **Pix / Cartão / Dinheiro**. Toque para marcar,

@@ -456,12 +456,24 @@ export function presenceText(count, total) {
 
 export const CASHBACK_SORTS = ['presence', 'alpha'];
 
+/** RN-158: ordem da colocação por presença — mais presenças; empate, ordem alfabética (igual ao ranking oficial). */
+function presenceOrder(a, b) {
+  return b.count - a.count || a.name.localeCompare(b.name, 'pt-BR');
+}
+
+/** RN-158: colocação ordinal ("1º", "2º"…). */
+export function ordinal(n) {
+  return `${n}º`;
+}
+
 /**
  * RN-153/RN-155: tabela geral de cashback — Goleiros em cima e Linha embaixo, cada atleta (entrada do cadastro) uma
  * única vez, na seção do seu tipo no cadastro (fora do cadastro: o tipo da última presença; sem presença: linha).
  * Colunas: Presença (presenças do ciclo ÷ jogos realizados, "X/Y · Z%"), Aportes e Cashback do período.
- * Ordem `sort`: 'presence' (padrão: mais presenças, depois maior cashback, depois nome) ou 'alpha' (A–Z).
- * `query` filtra pelo nome.
+ * RN-158: cada seção tem a colocação por presença (`position`: mais presenças; empate, ordem alfabética, o mesmo
+ * critério do ranking oficial, RN-121/RN-122 — cashback e aportes não contam) e o corte do próximo campeonato
+ * (`qualified`: top 4 no gol, top 32 na linha, exatamente). Quem não tem presença no ciclo fica sem colocação. A colocação é calculada antes da busca e da ordem A–Z.
+ * Ordem `sort`: 'presence' (padrão: pela colocação) ou 'alpha' (A–Z). `query` filtra pelo nome.
  */
 export function cashbackTable(players = [], sessions = [], finance = {}, query = '', sort = 'presence') {
   const cycles = cycleList(finance);
@@ -475,7 +487,6 @@ export function cashbackTable(players = [], sessions = [], finance = {}, query =
   const goalkeepers = [];
   const line = [];
   for (const a of financeAthletes(players, sessions, finance)) {
-    if (q && !a.name.toLocaleLowerCase('pt-BR').includes(q)) continue;
     const count = inCycle.filter((r) => r.pid === a.id).length;
     const cash = cycleCashback(a.id, sessions, finance, cycle.id);
     const section = typeOf.get(a.id) === 'gk' ? 'gk' : 'line';
@@ -487,10 +498,20 @@ export function cashbackTable(players = [], sessions = [], finance = {}, query =
     (section === 'gk' ? goalkeepers : line).push(row);
   }
   const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
-  const order = sort === 'alpha' ? byName : (a, b) => b.count - a.count || b.cashbackCents - a.cashbackCents || byName(a, b);
-  goalkeepers.sort(order);
-  line.sort(order);
-  return { cycle: { ...cycle, total }, sort: sort === 'alpha' ? 'alpha' : 'presence', goalkeepers, line };
+  const cut = { gk: FINANCE_RULES.topGk, line: FINANCE_RULES.topLine };
+  const ranked = (rows, top) => {
+    // Sem presença no ciclo não entra na classificação (como no ranking oficial): sem colocação e fora do corte.
+    rows.sort(presenceOrder).forEach((r, i) => Object.assign(r, r.count ? { position: i + 1, qualified: i < top } : { position: null, qualified: false }));
+    const shown = q ? rows.filter((r) => r.name.toLocaleLowerCase('pt-BR').includes(q)) : rows;
+    return sort === 'alpha' ? shown.slice().sort(byName) : shown;
+  };
+  const cutTie = (rows, top) => rows.length > top && rows[top].count > 0 && rows[top - 1].count === rows[top].count;
+  const gk = ranked(goalkeepers, cut.gk);
+  const ln = ranked(line, cut.line);
+  return {
+    cycle: { ...cycle, total }, sort: sort === 'alpha' ? 'alpha' : 'presence', goalkeepers: gk, line: ln,
+    cut, cutTie: { gk: cutTie(goalkeepers, cut.gk), line: cutTie(line, cut.line) },
+  };
 }
 
 // ---------------------------------------------------------------- pagamentos do dia (RN-119)
