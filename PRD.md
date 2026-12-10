@@ -165,9 +165,9 @@ RN-70 e RN-78 em toda pelada nova**; peladas criadas antes continuam com o model
   Goleiro 3). Na saída dupla, os dois goleiros soltos seguem a mesma sequência (o do lado A primeiro). Goleiro que
   aguardava time tem prioridade sobre o que acabou de sair (*decisão de implementação: quem esperou mais entra
   antes*). A explicação do resultado diz para onde foi cada goleiro. Empate segue a regra dos times.
-- **RN-137 — Atrasado, lesão e ajuste.** Goleiro atrasado vai para o **próximo time da sequência sem goleiro**
-  (no exemplo, o Time 5); se todos têm goleiro, aguarda no fim da fila de goleiros. Goleiro que se machuca ou vai
-  embora é substituído pelo primeiro goleiro que aguarda time; sem ninguém aguardando, o time fica sem goleiro
+- **RN-137 — Atrasado, retirada e ajuste.** Goleiro atrasado vai para o **próximo time da sequência sem goleiro**
+  (no exemplo, o Time 5); se todos têm goleiro, aguarda no fim da fila de goleiros. Goleiro retirado da rotação
+  é substituído pelo primeiro goleiro que aguarda time; sem ninguém aguardando, o time fica sem goleiro
   até chegar um (*decisão do dono*). Em 🧤 Goleiros (rascunho e partida), ▲ ▼ trocam goleiros de time e ⤓ manda
   um goleiro para a última posição. Rascunhos criados na primeira versão (goleiro aguardando com time sem
   goleiro) são corrigidos ao iniciar a pelada.
@@ -339,7 +339,7 @@ Custo total = técnico + tático (completas) + equipe em formação. Pesos atuai
 - **RN-48** Quando duas equipes saem (saída dupla), cada uma passa pela RN-45 na ordem definida em RN-55,
   podendo encadear divisões (a primeira completa a equipe em formação, o restante dela é completado pela segunda).
 - **RN-49** Só a última equipe da fila recebe jogadores na divisão automática; vagas em outras equipes
-  (por lesão, por exemplo) são resolvidas pela cascata automática (RN-76), que leva a vaga até a última.
+  (por retirada, por exemplo) são resolvidas pela cascata automática (RN-76), que leva a vaga até a última.
 
 **Exemplo de referência (teste automatizado):** N = 5; campo Time 1 × Time 2; PRO Time 3 (5); RE Time 4 (2).
 Time 1 vence → Time 3 entra; Time 4 vira PRO e as posições 1, 2 e 3 do Time 2 ocupam as vagas 3, 4 e 5
@@ -385,7 +385,7 @@ Tudo é automático; não há opção em Ajustes (revisado em 2026-11-20 a pedid
 - **RN-58** O direito ao empate não é imunidade: no jogo seguinte, quem ficou por empate é o defensor
   e precisa vencer. Se empatar de novo (sem saída dupla), o novo desafiante é que fica.
 - **RN-138a** *(decisão do dono, 2026-11-20)* Caso raro: do 2º jogo em diante, empate entre dois times **sem**
-  permanência e **sem** PRO e RE completos (ex.: após uma saída dupla, divisão ou lesão deixou a fila com
+  permanência e **sem** PRO e RE completos (ex.: após uma saída dupla, divisão ou retirada deixou a fila com
   time incompleto): sem par ou ímpar, **fica quem entrou primeiro** (slot A), que ganha permanência
   (permanências por empate +1); o outro vai para o fim da fila.
 
@@ -484,9 +484,10 @@ de linha; com o limite de 25 da RN-150 ele foi reduzido.)* Atrasado de linha que
 
 ---
 
-## 11. Lesões e saídas antecipadas
+## 11. Retirada da rotação (saídas durante a pelada)
 
-- **RN-74** Retirar jogador por: Lesão, Saída antecipada, Desistência ou Outro motivo (+ observação opcional).
+- **RN-74** Retirar jogador da rotação da pelada em andamento. *(Até 2026-12-10 pedia um motivo: Lesão, Saída antecipada,
+  Desistência ou Outro; desde a RN-157 não há motivo.)*
 - **RN-75** Afeta só a pelada atual; o cadastro não muda. Contagem, estrelas, funções e completude são
   atualizadas. Equipe que fica vazia é removida (se estava em campo, a próxima da fila entra).
 - **RN-76 — Reposição automática em cascata ("subir a lista").** A saída de um jogador de linha segue a
@@ -511,10 +512,18 @@ de linha; com o limite de 25 da RN-150 ele foi reduzido.)* Atrasado de linha que
 > (próximo a sair) e "fim do Próximo" = vaga de cima, como no rodízio.
 
 - **RN-147 — Retirada em lote** *(2026-11-21)*. A janela "Retirar jogadores" aceita **vários atletas** (de um time ou de
-  vários): tocar adiciona, tocar de novo desmarca; o botão mostra "Retirar (N)". O motivo e a observação valem para
-  todos. A retirada aplica a mesma regra de um por vez (RN-76 a RN-78/RN-137), **em cadeia, na ordem em que foram
+  vários): tocar adiciona, tocar de novo desmarca; o botão mostra "Retirar (N)". A retirada aplica a mesma regra de um por vez (RN-76 a RN-78/RN-137), **em cadeia, na ordem em que foram
   tocados**: cada saída vê a esteira já ajustada pela anterior. Tudo ou nada: se um falhar, nenhum sai. "Desfazer"
   desfaz o lote inteiro. Cálculo em `removePlayers` (domínio).
+- **RN-157 — Retirar sem lesão** *(pedido do dono em 2026-12-10; altera a RN-74 e a RN-147)*. O botão **Retirar** da
+  pelada em andamento mostra um **X vermelho** (no lugar da ambulância) e serve só para tirar o atleta da rotação e subir
+  o próximo pela esteira (RN-76 a RN-78/RN-137); a dinâmica da pelada não muda. A janela não pede mais motivo nem
+  observação, e nada de "Lesão" é gravado: o registro da saída e a movimentação guardam só nome, time e posição
+  ("Fulano saiu da rotação — Time 1, pos. 4."). O app não guarda status de lesão no atleta: na próxima pelada ele entra
+  na chamada e no sorteio normalmente. **Histórico:** a aba Participantes não marca mais quem saiu, e as movimentações
+  são exibidas por `logText` (domínio), que refaz o texto de toda retirada sem o motivo, inclusive das antigas. Os
+  registros antigos guardados não são reescritos (histórico imutável); apenas deixam de exibir o motivo. Na conferência
+  de 2026-12-10, as 4 peladas gravadas tinham 39 retiradas, todas com o motivo padrão "Lesão"; nenhuma aparece mais.
 
 ---
 
@@ -717,7 +726,7 @@ Não exigiu mudança no banco: presença e pagamento ficam dentro de cada pelada
 Pix e modo teste ficam nos ajustes do grupo (`app_state.settings.finance`), gravados pelas funções `admin_*` já existentes.
 
 - **RN-118 — Presença.** Cada atleta que está na pelada (no `snapshot`: selecionados, atrasados, retirados
-  por lesão e goleiros reserva) tem **uma presença** quando a pelada é **iniciada** (ao vivo ou encerrada).
+  da rotação e goleiros reserva) tem **uma presença** quando a pelada é **iniciada** (ao vivo ou encerrada).
   Sorteio não iniciado (rascunho) não conta. O tipo da presença (linha ou goleiro) é o daquela pelada: o mesmo
   atleta pode ter histórico como linha e como goleiro. "Jogos realizados" = peladas iniciadas no período.
 - **RN-119 — Taxa e pagamento do dia.** Linha paga **R$ 18** por pelada (R$ 15 operacional + R$ 3 retidos para o
@@ -903,7 +912,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 253 testes)
+## 18. Testes automatizados (cobertura atual: 260 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -916,11 +925,12 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/cloud.test.js` | Visitante não grava (mudança sem admin é recusada e não entra na fila); banco unificado: diferenças entre versões, fila offline (sem duplicar, versão-base da primeira mudança, exclusões), pelada nova, mescla com a nuvem com e sem pendências, conversão de linhas |
 | `tests/admin.test.js` | Senha master de estrelas (RN-149: admin comum não altera nível, senha master altera, cadastro novo e importações também pedem), formato do PIN mestre, visitante só vê/compartilha/exporta × PIN mestre para qualquer alteração, sem código do jogador, acesso de 12 h; lista oficial embutida; leitura da lista em lote (formatos, "Felipe 2", erros), mesclar, X, jogador novo incompleto, ida e volta, substituir |
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |
-| `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, lesão, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
+| `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, retirada, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): linha só registra Pix/Cartão/Dinheiro e isento antigo preservado (RN-156), cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
 | `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
 | `tests/caixa.test.js` | Botões de pagamento do Caixa do dia só Pix/Cartão/Dinheiro, sem Isento (RN-156); aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
+| `tests/retirada.test.js` | Retirar sem lesão (RN-157): sai da rotação e o próximo sobe, nenhum motivo/"Lesão" no registro, no log, no estado nem no WhatsApp, motivo antigo ignorado, `logText` mostra retiradas antigas sem o motivo (o guardado não muda), atleta volta normal na pelada seguinte; interface com X vermelho (claro e escuro), sem ambulância, janela sem motivo, histórico sem pill de retirada |
 | `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
@@ -938,4 +948,4 @@ conferidos: fila sem sinal, conflito entre dois admins e Android real.
 - Teste ponta a ponta com o Supabase real e com dois celulares (Realtime, fila offline, conflito).
 - Todas as peladas do histórico são baixadas a cada abertura; com muitos anos de histórico, paginar.
 - Divisão automática considera só a última equipe da fila (RN-49); a cascata de retirada (RN-76) garante
-  que as vagas por lesão terminem nela.
+  que as vagas de retiradas terminem nela.

@@ -705,7 +705,7 @@ const actions = {
   },
 
   // ---------- retirada
-  'open-remove': () => openModal('remove', { reason: 'injury', note: '', pids: [] }),
+  'open-remove': () => openModal('remove', { pids: [] }), // RN-157: sem motivo, só sai da rotação
   // RN-147: seleção múltipla — tocar adiciona, tocar de novo remove
   'rm-pick': (d) => {
     const m = app.ui.modal;
@@ -723,7 +723,7 @@ const actions = {
     const m = app.ui.modal;
     app.ui.modal = null;
     // A reposição é automática, em cascata pela fila (RN-76 a RN-78); em lote, um por vez na ordem tocada (RN-147).
-    const res = exec(m.pids.length > 1 ? 'Retirada em lote' : 'Retirada', (s) => removePlayers(s, m.pids, m.reason, m.note), { silent: true });
+    const res = exec(m.pids.length > 1 ? 'Retirada em lote' : 'Retirada', (s) => removePlayers(s, m.pids), { silent: true });
     if (!res) return;
     if (res.moves.length) {
       app.ui.modal = { type: 'info', title: m.pids.length > 1 ? 'Saídas aplicadas' : 'Saída aplicada', text: res.summary, list: res.moves, after: 'Se foi engano, use "Desfazer" (desfaz o lote inteiro).' };

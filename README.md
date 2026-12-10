@@ -1,7 +1,7 @@
 # ABR — Amigos Beira Rio (desde 2008)
 
 PWA (instalável no Android) da pelada dos **Amigos Beira Rio**: cadastro permanente de jogadores, sorteio
-otimizado, fila PRO/RE/TRI, rodízio, coletes Amarelo/Azul, regras de empate, atrasados, lesões, desfazer,
+otimizado, fila PRO/RE/TRI, rodízio, coletes Amarelo/Azul, regras de empate, atrasados, retiradas, desfazer,
 histórico e backup.
 Sem etapa de build: HTML + CSS + JavaScript (ES modules). Dados unificados na nuvem (Supabase), com
 cópia em cada aparelho para funcionar offline no campo.
@@ -77,7 +77,7 @@ O app mostra o colete (dupla-face) de cada equipe em campo:
 - **Administradores** entram com o **PIN mestre** único da ABR (botão 🔒 em Jogadores ou Ajustes; precisa
   de internet). O acesso dura 12 horas no aparelho, inclusive sem sinal no campo. Só eles alteram
   qualquer coisa: cadastrar e excluir jogadores, posições, presentes, sorteio, iniciar e
-  encerrar a pelada, resultados, coletes, atrasados, lesões, ajustes e importações.
+  encerrar a pelada, resultados, coletes, atrasados, retiradas, ajustes e importações.
 - **Atualizar o banco:** se o `supabase/schema.sql` já foi rodado numa versão anterior, rode-o de novo
   (ele remove o antigo código do jogador; o PIN mestre e os dados continuam).
 - **Sem sinal:** o admin continua usando o app; as alterações ficam na fila (barra no topo) e sobem
@@ -182,7 +182,7 @@ src/domain/       Regras de negócio puras — sem interface, sem navegador, tes
   tieRules.js     Decisão de vitória/empate (saída dupla, par ou ímpar, direito ao empate)
   rotation.js     Aplicação do resultado: permanência, fila, divisão/recomposição
   vests.js        Coletes Amarelo/Azul das equipes em campo
-  arrivals.js     Atrasados          removals.js    Lesões e reposição em cascata
+  arrivals.js     Atrasados          removals.js    Retirada e reposição em cascata
   adjustments.js  Transferência, ordem, troca, goleiros
   balance.js      Avisos de desequilíbrio      stats.js  Desempenho e resumos
   share.js        Texto para WhatsApp          constants.js / rng.js
@@ -261,7 +261,9 @@ aparecem as 8 últimas e o botão "Ver todos". A explicação detalhada de cada 
   dupla); quem ficou aparece limpo. Os textos detalhados ficam em Movimentações.
 - Atrasado de linha entra na base da última equipe da fila se houver vaga; senão abre nova equipe.
   Goleiro atrasado vai para o próximo time da sequência sem goleiro (se todos tiverem, aguarda time).
-- Saída por lesão, cansaço ou desistência: a vaga é reposta **automaticamente**, na mesma esteira de
+- **Retirar (X vermelho):** tira o atleta só da rotação da pelada em andamento, sem motivo e sem marcar lesão; na próxima
+  pelada ele entra na chamada e no sorteio normalmente. O histórico mostra apenas "Fulano saiu da rotação — Time X, pos. N."
+  (retiradas antigas também aparecem assim). A vaga é reposta **automaticamente**, na mesma esteira de
   "subir a lista" do rodízio. A posição 1 do Próximo entra no topo do time que perdeu o jogador; a
   posição 1 do Ré vai para o topo do Próximo; a do Tri vai para o Ré, e assim por diante. A vaga termina
   no último time da fila. Se alguém da fila desiste, só os times de trás sobem. Goleiro que sai é reposto

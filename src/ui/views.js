@@ -4,7 +4,7 @@ import { THEMES, otherTheme } from './theme.js';
 import { esc, fmt, stars, roleBadge, positionsBadges, icon, posBadge, vestIcon, vestTag } from './dom.js';
 import { cloud, adminUntil } from '../cloud/sync.js';
 import {
-  filterPlayers, ROLE_NAMES, REMOVAL_REASONS, STAR_VALUES, LIMITS, planParticipation, toleranceInfo, defaultTitle as domainDefaultTitle,
+  filterPlayers, ROLE_NAMES, logText, STAR_VALUES, LIMITS, planParticipation, toleranceInfo, defaultTitle as domainDefaultTitle,
   ADMIN_ACTIONS, PUBLIC_ACTIONS, STARS_ACTION, allTeamsInOrder, queueLabel, teamStats, isComplete, linePositions, playerStats, balanceSummary, gamesSummary, teamExitGroups, drawHint, advantageStatus,
   vestOf, vestName, incomingVest, outGallery, gameBoard, drawLineup, historyRanking, RANKING_PERIODS, RANKING_SORTS, RANKING_MIN_GAMES,
   financeSettings, cyclesAvailable, cycleRanking, cycleList, NEXT_CYCLE, statement, paymentSummary, formatMoney, PAYMENT_METHODS, FINANCE_RULES,
@@ -411,7 +411,7 @@ export function liveView(s) {
     </section>` : `<div class="alert warn">É preciso ter duas equipes para jogar. Adicione atrasados ou faça transferências.</div>`}
     <div class="quick">
       <button class="qbtn" data-act="open-late"><span>➕</span>Atrasado</button>
-      <button class="qbtn" data-act="open-remove"><span>🚑</span>Retirar</button>
+      <button class="qbtn rm" data-act="open-remove" aria-label="Retirar da rotação"><span class="x-red" aria-hidden="true">✕</span>Retirar</button>
       <button class="qbtn" data-act="open-transfer"><span>⇆</span>Transferir</button>
       <button class="qbtn" data-act="open-order"><span>↕</span>Ordem</button>
       <button class="qbtn" data-act="undo"><span>↶</span>Desfazer</button>
@@ -535,7 +535,7 @@ export function historyDetailView(id) {
         `<p class="muted small">${d.total > 1 ? `Sorteio que valeu: o ${d.total}º (os ${d.total - 1} anteriores foram refeitos antes do início).` : 'Sorteio realizado antes do início.'}</p>`
       : '<p class="muted">Sem sorteio registrado.</p>';
   } else if (tab === 'log') {
-    body = `<ol class="log">${s.log.map((l) => `<li><time>${new Date(l.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time> ${esc(l.text)}</li>`).join('')}</ol>`;
+    body = `<ol class="log">${s.log.map((l) => `<li><time>${new Date(l.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time> ${esc(logText(l))}</li>`).join('')}</ol>`;
   } else if (tab === 'players') {
     const st = playerStats(s);
     body = `<table class="tbl"><thead><tr><th>Jogador</th><th>J</th><th>V</th><th>E</th><th>D</th></tr></thead><tbody>${st
@@ -544,12 +544,10 @@ export function historyDetailView(id) {
   } else if (tab === 'people') {
     const ps = Object.values(s.snapshot).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     const late = Object.fromEntries(s.arrivals.map((a) => [a.pid, a.order]));
-    const removed = Object.fromEntries(s.removed.map((r) => [r.pid, r]));
     body = `<p class="muted small">Dados como estavam no momento da pelada (alterações posteriores no cadastro não afetam este registro).</p>
     <p class="small">Configuração: ${s.config.linePerTeam} na linha · ${usesGkQueue(s) ? 'goleiros pela fila de chegada' : `${s.config.useGoalkeepers ? 'com goleiros' : 'sem goleiros'}${s.config.requireGkForComplete ? ' · goleiro obrigatório' : ''}`}</p>
     <ul class="list">${ps.map((p) => `<li class="row"><div class="grow"><div class="name">${esc(p.name)}</div><div class="badges">${positionsBadges(p)}
-      ${late[p.id] ? `<span class="pill">${late[p.id]}º atrasado</span>` : ''}
-      ${removed[p.id] ? `<span class="pill warn">${esc(REMOVAL_REASONS[removed[p.id].reason] || '')}</span>` : ''}</div></div>${stars(p.stars)}</li>`).join('')}</ul>`;
+      ${late[p.id] ? `<span class="pill">${late[p.id]}º atrasado</span>` : ''}</div></div>${stars(p.stars)}</li>`).join('')}</ul>`;
   }
   return `${header(s.title, { back: '/historico' })}
   <main class="page">

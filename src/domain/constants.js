@@ -37,10 +37,3 @@ export function formationFor(n) {
   const f = FORMATIONS[Math.min(n, 15)];
   return { D: f[0], M: f[1], A: f[2] };
 }
-
-export const REMOVAL_REASONS = {
-  injury: 'Lesão',
-  early: 'Saída antecipada',
-  quit: 'Desistência',
-  other: 'Outro motivo',
-};

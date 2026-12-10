@@ -407,6 +407,8 @@ code { font: 13px ui-monospace, Consolas, monospace; background: var(--surface-2
 .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 14px; }
 .qbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 700; font-size: 12.5px; cursor: pointer; box-shadow: var(--shadow); }
 .qbtn span { font-size: 20px; }
+.qbtn .x-red { color: var(--danger-fg); font-size: 22px; font-weight: 900; line-height: 1; }
+:root[data-theme="dark"] .qbtn .x-red { color: #FF5A52; } /* RN-157: X vermelho vivo também no escuro */
 .qbtn:active { transform: scale(.97); }
 .section-title { font-size: 16px; margin: 14px 0 8px; color: var(--brand-fg); }
 .section-title small { color: var(--muted); font-weight: 600; }

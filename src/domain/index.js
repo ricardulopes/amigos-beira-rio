@@ -13,7 +13,7 @@
 //   rotation    APLICAÇÃO do resultado: permanência, fila, divisão/recomposição
 //   vests       coletes dupla-face (Amarelo/Azul) das equipes em campo
 //   arrivals    atrasados
-//   removals    lesões/saídas e reposição automática em cascata
+//   removals    retirada da rotação (sem motivo) e reposição automática em cascata
 //   adjustments transferência, ordem, troca, goleiros, correção de permanência
 //   balance     avisos de desequilíbrio
 //   stats       desempenho e resumos
@@ -43,7 +43,7 @@ export { SCENARIOS, fieldSituation, analyzeResult, drawHint, advantageStatus } f
 export { registerResult, vestPreview } from './rotation.js';
 export { VESTS, VEST_ORDER, vestOf, vestName, incomingVest, vestsText, ensureVests } from './vests.js';
 export { addLatePlayer, lineInPlay } from './arrivals.js';
-export { removePlayer, removePlayers, togglePick } from './removals.js';
+export { removePlayer, removePlayers, togglePick, logText } from './removals.js';
 export { simulateTransfer, transferPlayers, movePlayerInOrder, swapPlayers, moveGoalkeeper, moveGoalkeeperInLineup, setPermanence } from './adjustments.js';
 export { balanceWarnings, BALANCE_THRESHOLDS } from './balance.js';
 export {

@@ -1,12 +1,29 @@
-// Lesões, saídas antecipadas e reposição automática em cascata (PRD seção 11).
-import { REMOVAL_REASONS } from './constants.js';
+// Retirada da rotação (sem motivo, RN-157) e reposição automática em cascata (PRD seção 11).
 import { RuleError, transact, nowIso, allTeamsInOrder, refreshRoles, removeTeam, fillField, addLog, usesGkQueue } from './session.js';
 
+/** Onde o atleta estava quando saiu, para o texto da movimentação. */
+function whereText(info) {
+  if (info.teamId) return ` — ${info.teamLabel}${info.wasGk ? ', goleiro' : `, pos. ${info.position}`}`;
+  return info.teamLabel === 'fila de goleiros' ? ' — fila de goleiros' : '';
+}
+
 /**
- * Retira jogador somente da pelada atual (RN-74, RN-75) e repõe a vaga automaticamente (RN-76 a RN-78).
- * Não mexe no cadastro.
+ * RN-157: texto de uma movimentação para exibir. Retiradas gravadas antes da RN-157 guardavam um motivo
+ * ("Lesão", "Saída antecipada"…) no texto; ele nunca é mostrado: o texto é refeito só com nome e lugar.
+ * O registro guardado não é alterado (histórico imutável); muda apenas o que aparece na tela.
  */
-export function removePlayer(state, pid, reason = 'other', note = '') {
+export function logText(entry) {
+  if (!entry || entry.type !== 'remove') return entry?.text || '';
+  const d = entry.data;
+  if (d?.name) return `${d.name} saiu da rotação${whereText(d)}.`;
+  return String(entry.text || '').replace(/ saiu da pelada \(.*\)(?=( — |\.$))/, ' saiu da rotação');
+}
+
+/**
+ * Retira o jogador da rotação da pelada atual (RN-74, RN-75, RN-157) e repõe a vaga automaticamente (RN-76 a RN-78).
+ * Não há motivo nem marcação de lesão: só sai da rotação. Não mexe no cadastro; na próxima pelada ele entra normalmente.
+ */
+export function removePlayer(state, pid) {
   return transact(state, (s) => {
     if (!s.active.includes(pid)) throw new RuleError('Jogador não está participando.');
     let fromTeam = null;
@@ -38,13 +55,11 @@ export function removePlayer(state, pid, reason = 'other', note = '') {
     s.active = s.active.filter((x) => x !== pid);
     const p = s.snapshot[pid];
     const info = {
-      pid, name: p.name, stars: p.stars, reason, note, at: nowIso(),
+      pid, name: p.name, stars: p.stars, at: nowIso(),
       teamId: fromTeam?.id || null, teamLabel: fromTeam?.label || (inGkQueue ? 'fila de goleiros' : 'reserva'), index, position, role, wasGk: wasGk || inGkQueue,
     };
     s.removed.push(info);
-    const motivo = `${REMOVAL_REASONS[reason] || reason}${note ? `: ${note}` : ''}`;
-    const where = fromTeam ? ` — ${fromTeam.label}${wasGk ? ', goleiro' : `, pos. ${position}`}` : inGkQueue ? ' — fila de goleiros' : '';
-    const text = `${p.name} saiu da pelada (${motivo})${where}.`;
+    const text = `${p.name} saiu da rotação${whereText(info)}.`;
     addLog(s, 'remove', text, info);
     let moves = [];
     if (fromTeam && wasGk && usesGkQueue(s)) {
@@ -140,18 +155,18 @@ export function togglePick(pids = [], pid) {
  * um atleta por vez, na ordem em que foram selecionados; cada um vê o estado já ajustado pelo anterior. Tudo ou nada:
  * se um falhar, nenhum é retirado.
  */
-export function removePlayers(state, pids, reason = 'other', note = '') {
+export function removePlayers(state, pids) {
   const list = [...new Set(pids || [])];
   if (!list.length) throw new RuleError('Selecione ao menos um jogador.');
   let s = state;
   const results = [];
   for (const pid of list) {
-    const r = removePlayer(s, pid, reason, note);
+    const r = removePlayer(s, pid);
     results.push(r);
     s = r.state;
   }
   const moves = results.flatMap((r) => r.moves);
-  const summary = results.length === 1 ? results[0].summary : `${results.length} jogadores saíram: ${results.map((r) => r.removal.name).join(', ')}.`;
+  const summary = results.length === 1 ? results[0].summary : `${results.length} jogadores saíram da rotação: ${results.map((r) => r.removal.name).join(', ')}.`;
   return {
     state: s,
     summary,

@@ -78,7 +78,7 @@ suite('Atrasados — seção 11', () => {
     assert.equal(s.arrivals.length, 2, 'a recusa não conta como chegada');
     s = addLatePlayer(s, lateSnap('GZ', { type: 'gk', positions: [] })).state;
     assert.ok(s.active.includes('GZ'), 'goleiro não conta no limite');
-    s = removePlayer(s, 'Z1', 'injury').state;
+    s = removePlayer(s, 'Z1').state;
     assert.equal(lineInPlay(s), 24, 'retirado libera a vaga');
     s = addLatePlayer(s, lateSnap('Z3')).state;
     assert.equal(lineInPlay(s), 25);
@@ -106,14 +106,14 @@ suite('Atrasados — seção 11', () => {
 });
 
 suite('Retiradas e reposição automática em cascata — seção 11', () => {
-  test('Lesão em campo: pos. 1 do PRO entra no topo; RE completa o PRO, TRI completa o RE; vaga fica no último', () => {
+  test('Retirada em campo: pos. 1 do PRO entra no topo; RE completa o PRO, TRI completa o RE; vaga fica no último', () => {
     // campo Time 1 × Time 2; PRO Time 3; RE Time 4; TRI Time 5 (3 atletas)
     let s = mkSession([5, 5, 5, 5, 3]);
     const t2 = byPos(s, 't2');
-    const r = removePlayer(s, 'T1P2', 'injury', 'tornozelo'); // T1P2 estava na pos. 4 do Time 1
+    const r = removePlayer(s, 'T1P2'); // T1P2 estava na pos. 4 do Time 1
     s = r.state;
     assert.ok(!s.active.includes('T1P2'));
-    assert.equal(s.removed[0].reason, 'injury');
+    assert.ok(!('reason' in s.removed[0]) && !('note' in s.removed[0]), 'RN-157: sem motivo nem observação');
     assert.equal(r.removal.position, 4);
     assert.deepEqual(byPos(s, 't1'), ['T1P5', 'T1P4', 'T1P3', 'T1P1', 'T3P5'], 'quem estava acima desce; pos. 1 do PRO entra na pos. 5');
     assert.deepEqual(byPos(s, 't3'), ['T3P4', 'T3P3', 'T3P2', 'T3P1', 'T4P5'], 'o 2º do PRO vira o 1º; pos. 1 do RE entra no fim do PRO');
@@ -148,7 +148,7 @@ suite('Retiradas e reposição automática em cascata — seção 11', () => {
 
   test('Último da fila com 1 atleta é esvaziado pela cascata e desfeito', () => {
     let s = mkSession([5, 5, 5, 1]);
-    s = removePlayer(s, 'T2P1', 'injury').state;
+    s = removePlayer(s, 'T2P1').state;
     assert.deepEqual(byPos(s, 't2').slice(-1), ['T3P5']);
     assert.deepEqual(byPos(s, 't3').slice(-1), ['T4P1']);
     assert.equal(s.teams.t4, undefined);
@@ -159,7 +159,7 @@ suite('Retiradas e reposição automática em cascata — seção 11', () => {
     let s = mkSession([5, 5, 5, 5]);
     s = registerResult(s, 'A').state; // Time 1 vence; Time 3 entra; Time 2 vai para o fim
     assert.deepEqual(s.field, ['t1', 't3']);
-    s = removePlayer(s, 'T1P1', 'injury').state;
+    s = removePlayer(s, 'T1P1').state;
     assert.equal(s.teams.t1.permanence, true);
     assert.equal(s.teams.t1.stats.wins, 1);
     assert.deepEqual(byPos(s, 't1').slice(-1), ['T4P5'], 'pos. 1 do PRO (Time 4) completou o Time 1');
@@ -173,7 +173,7 @@ suite('Retiradas e reposição automática em cascata — seção 11', () => {
 
   test('Goleiro retirado: o próximo goleiro da esteira sobe, em cascata entre equipes com goleiro', () => {
     let s = mkSession([5, 5, 5, 5, 5], { gks: [1, 1, 1, 0, 1], config: { useGoalkeepers: true } });
-    s = removePlayer(s, 'T1G1', 'injury').state;
+    s = removePlayer(s, 'T1G1').state;
     assert.deepEqual(s.teams.t1.gks, ['T3G1'], 'goleiro do PRO vai para o Time 1');
     assert.deepEqual(s.teams.t3.gks, ['T5G1'], 'Time 4 sem goleiro é pulado; o do Time 5 sobe para o PRO');
     assert.deepEqual(s.teams.t5.gks, []);
@@ -321,9 +321,9 @@ suite('Retirada em lote (RN-147)', () => {
   test('Lote = a mesma regra de um por vez, em cadeia, na ordem selecionada (mesmo time e times diferentes)', () => {
     const s0 = mkSession([5, 5, 5, 5, 3]);
     const picks = ['T1P2', 'T3P1', 'T1P4'];
-    const lote = removePlayers(s0, picks, 'injury', 'pancada');
+    const lote = removePlayers(s0, picks);
     let seq = s0;
-    for (const p of picks) seq = removePlayer(seq, p, 'injury', 'pancada').state;
+    for (const p of picks) seq = removePlayer(seq, p).state;
     const teamsOf = (s) => Object.fromEntries(Object.entries(s.teams).map(([id, t]) => [id, t.line.map((x) => x.pid)]));
     assert.deepEqual(teamsOf(lote.state), teamsOf(seq), 'mesma composição de um por vez');
     assert.deepEqual(lote.state.field, seq.field);
@@ -331,7 +331,7 @@ suite('Retirada em lote (RN-147)', () => {
     for (const p of picks) assert.ok(!lote.state.active.includes(p));
     assert.deepEqual(lote.removals.map((x) => x.pid), picks);
     assert.equal(lote.state.removed.length, 3);
-    assert.ok(lote.state.removed.every((x) => x.reason === 'injury' && x.note === 'pancada'));
+    assert.ok(lote.state.removed.every((x) => !('reason' in x)), 'RN-157: lote sem motivo');
     assert.ok(isComplete(lote.state, lote.state.teams.t1), 'Time 1 reposto pela esteira');
     assert.ok(isComplete(lote.state, lote.state.teams.t3), 'PRO reposto pelo RE');
     assert.ok(/3 jogadores saíram/.test(lote.summary));

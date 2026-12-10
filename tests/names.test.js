@@ -21,7 +21,7 @@ function playedSession() {
   s = registerResult(s, 'A').state;
   s = registerResult(s, 'B').state;
   s = addLatePlayer(s, { id: 'late', name: 'Atrasildo', stars: 2, type: 'line', positions: ['M'] }).state;
-  s = removePlayer(s, 'T1P1', 'injury').state;
+  s = removePlayer(s, 'T1P1').state;
   s.status = 'finished';
   s.startedAt = '2026-11-29T09:00:00';
   s.createdAt = s.startedAt;

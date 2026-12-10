@@ -2,7 +2,7 @@
 import { app, activeSession } from './state.js';
 import { esc, fmt, stars, roleBadge, positionsBadges, starPicker, posBadge, vestIcon } from './dom.js';
 import {
-  ROLE_NAMES, REMOVAL_REASONS, filterPlayers, allTeamsInOrder, queueLabel, simulateTransfer, teamStats, linePositions, PIN_RULES, ADMIN_ACTIONS, rosterPlanSummary,
+  ROLE_NAMES, logText, filterPlayers, allTeamsInOrder, queueLabel, simulateTransfer, teamStats, linePositions, PIN_RULES, ADMIN_ACTIONS, rosterPlanSummary,
   vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord,
   usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText, lineInPlay, MAX_LINE_PLAYERS,
 } from '../domain/index.js';
@@ -56,7 +56,7 @@ export function renderModal() {
     case 'gk':
       return gkModal(s, m);
     case 'log':
-      return shell('Registro de movimentações', `<ol class="log">${s.log.slice().reverse().map((l) => `<li><time>${new Date(l.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time> ${esc(l.text)}</li>`).join('')}</ol>`, '', 'tall');
+      return shell('Registro de movimentações', `<ol class="log">${s.log.slice().reverse().map((l) => `<li><time>${new Date(l.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time> ${esc(logText(l))}</li>`).join('')}</ol>`, '', 'tall');
     case 'more':
       return moreModal(s);
     case 'share':
@@ -355,8 +355,6 @@ function removeModal(s, m) {
   const picks = m.pids || [];
   const sel = new Set(picks); // RN-147: seleção múltipla
   const body = `
-    <div class="field"><span>Motivo</span><div class="chips">${Object.entries(REMOVAL_REASONS).map(([k, v]) => `<button class="chip ${m.reason === k ? 'on' : ''}" data-act="m-set" data-k="reason" data-v="${k}">${v}</button>`).join('')}</div></div>
-    <label class="field"><span>Observação (opcional)</span><input data-input="m:note" value="${esc(m.note || '')}" maxlength="80"></label>
     <div class="field"><span>Jogadores</span></div>
     <p class="muted small">Toque em todos que vão sair (de um ou de vários times); toque de novo para desmarcar.${picks.length ? ` <b>${picks.length} selecionado(s):</b> ${picks.map((p) => esc(s.snapshot[p]?.name || p)).join(', ')}.` : ''}</p>
     ${teams.map((t) => `<div class="pick-team"><div class="muted small">${esc(t.label)} · ${queueLabel(s, t.id)}</div><div class="chips">

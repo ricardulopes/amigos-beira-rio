@@ -43,7 +43,7 @@ ele é a fonte das regras de negócio (identificadas como `RN-xx`). O `README.md
 ```
 src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamento. Testáveis isoladamente.
   index.js       API PÚBLICA do domínio — a única porta de entrada para ui/ e storage/
-  constants.js   posições, tabela de formações, estrelas, limites, motivos de retirada
+  constants.js   posições, tabela de formações, estrelas, limites
   stars.js       cálculo de estrelas: validação, soma, média, mediana, amplitude, formatação
   players.js     cadastro: validação/normalização, filtros, snapshot, rascunho do formulário
   tactics.js     atribuição de função (1 função por jogador; b-matching) e desvio tático
@@ -60,7 +60,7 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   rotation.js    APLICAÇÃO do resultado (registerResult): permanência, fila, divisão/recomposição
   vests.js       coletes Amarelo/Azul do campo (RN-108 a RN-111); sincronizados em transact()
   arrivals.js    atrasados
-  removals.js    lesões/saídas com reposição automática em cascata pela fila (RN-76 a RN-78)
+  removals.js    retirada da rotação sem motivo (RN-157) com reposição automática em cascata pela fila (RN-76 a RN-78); `logText`
   adjustments.js transferência, ordem, troca, goleiros, correção de permanência
   balance.js     avisos de desequilíbrio
   stats.js       desempenho por jogador, resumo do sorteio, grupos de saída da equipe
@@ -173,7 +173,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 253 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 260 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

@@ -108,9 +108,9 @@ suite('Goleiros — rodízio e atrasado (exemplo do dono: 5 times, 3 goleiros) (
   });
 });
 
-suite('Goleiros — lesão, ajuste manual e integridade (RN-137)', () => {
+suite('Goleiros — retirada, ajuste manual e integridade (RN-137)', () => {
   test('Goleiro machucado: quem aguarda time assume; sem ninguém aguardando, o time fica sem goleiro', () => {
-    let r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 4 }), 'G1', 'injury');
+    let r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 4 }), 'G1');
     assert.equal(gkOf(r.state, 't1'), 'G4');
     assert.ok(/Goleiro 4 \(que aguardava time\) assumiu o gol do Time 1/.test(r.message), r.message);
     r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 3 }), 'G3', 'early');
