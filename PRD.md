@@ -739,7 +739,7 @@ Pix e modo teste ficam nos ajustes do grupo (`app_state.settings.finance`), grav
 - **RN-123 — Festa de fim de ano (R$ 300).** Todo atleta abate o cashback do período da taxa da festa e
   paga só a diferença; com R$ 300 ou mais, a festa aparece como quitada. O cashback **só zera quando o admin
   inicia um ciclo marcando "Zerar (novo ano da festa)"** (RN-128) — não zera mais sozinho na virada do ano.
-- **RN-124 — Extrato (livre para todos).** O atleta escolhe o próprio nome (lembrado no aparelho) e vê jogos do
+- **RN-124 — Extrato (livre para todos).** *(Desde a RN-153 a aba se chama **Cashback**, abre numa tabela geral e o extrato é o detalhe ao tocar no atleta.)* O atleta escolhe o próprio nome (lembrado no aparelho) e vê jogos do
   ciclo aberto (na folga, do ciclo encerrado), com %, cashback do período (presenças × R$ 3 + aportes), quanto
   falta para a festa, pendências de pagamento, os lançamentos do período, o cashback de **todos** os períodos
   anteriores (RN-131) e quantos lançamentos da folga vão para o próximo ciclo. A lista de nomes inclui quem saiu do
@@ -749,7 +749,7 @@ Pix e modo teste ficam nos ajustes do grupo (`app_state.settings.finance`), grav
   em Caixa → Pix e no atalho 💠 da tela inicial.
 - **RN-126 — Permissões.** Ranking, extrato e Pix são livres (só leitura). Pagamentos do dia, aportes,
   encerrar/iniciar ciclos, configuração do Pix e o reset exigem o PIN mestre (RN-114).
-- **RN-127 — Modo teste e reset.** O financeiro começa em **modo teste** (aviso na aba Caixa). Em Ajustes →
+- **RN-127 — Modo teste e reset.** O financeiro começa em **modo teste** (aviso na aba Caixa). *(Modo teste encerrado em 2026-12-10, sem zerar nada: ver RN-153.)* Em Ajustes →
   Financeiro e Pix, o admin pode **zerar os lançamentos**: apaga todas as peladas (histórico, presenças,
   pagamentos) e os aportes, na nuvem e em todos os aparelhos; mantém cadastro, Pix e ajustes; exige digitar
   ZERAR e que nenhuma pelada esteja em andamento. Depois disso o app entra no **ciclo oficial** (os ciclos
@@ -809,6 +809,20 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   (Pix, Cartão, Dinheiro) a quantidade de atletas e o valor; os **pendentes** (quantidade, valor e nomes) e a
   **soma geral**, conferida com o esperado (linha presente × R$ 18, sem os isentos). Recebido + pendente = esperado;
   com zero pendentes aparece "Caixa fechado". Cálculo em `cashReport` (domínio), sempre em centavos.
+- **RN-153 — Fim do modo teste e aba Cashback** *(pedido do dono em 2026-12-10)*. O **1º ciclo oficial já está
+  ativo** e as peladas já registradas (4 até hoje) pertencem a ele e são mantidas: o modo teste acabou **sem zerar
+  nada**. (a) O domínio trata o financeiro sempre como ciclo oficial (`financeSettings().mode === 'official'`, mesmo que a
+  nuvem ainda guarde "test"): some o aviso "🧪 Modo teste" da aba Caixa, Ajustes mostra "Ciclo oficial" e o "zerar"
+  (RN-127) passa a exigir **APAGAR TUDO** (RN-132). (b) A aba **Extrato** passa a se chamar **Cashback**. (c) Ela
+  abre numa **tabela geral** (`cashbackTable`), com a busca por atleta mantida: seção **Goleiros** em cima e **Linha**
+  embaixo, cada uma em ordem alfabética, com as colunas **Linha** (presenças/jogos realizados no ciclo), **Gol**
+  (idem), **Aportes** (R$, "—" sem aporte) e **Cashback** (R$, do período, RN-120/RN-128). Presença no gol nunca gera
+  cashback automático. (d) Goleiros = cadastrados como goleiro **ou** com presença no gol no ciclo; Linha = cadastrados
+  de linha **ou** com presença na linha. O **atleta híbrido** (gol e linha) aparece nas duas seções, com os mesmos
+  números e as colunas Linha e Gol separadas — nunca somadas. Quem saiu do cadastro e não jogou no ciclo fica na Linha.
+  (e) Tocar num atleta abre o detalhe individual (o antigo extrato: peladas do ciclo, lançamentos, aportes, quanto
+  falta para a festa, acertos), com o botão **← Tabela** para voltar. A aba sempre abre na tabela: a escolha "meu
+  nome" lembrada no aparelho deixou de existir (substitui essa parte da RN-124).
 
 ---
 
@@ -846,7 +860,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 236 testes)
+## 18. Testes automatizados (cobertura atual: 242 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -863,6 +877,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
 | `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
+| `tests/caixa.test.js` | Aba Cashback (RN-153): sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido

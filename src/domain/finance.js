@@ -52,11 +52,15 @@ export function parseMoney(text) {
 
 // ---------------------------------------------------------------- configuração (settings.finance)
 
-/** Configuração financeira com os padrões preenchidos. Modo teste ligado até o primeiro "zerar". */
+/**
+ * Configuração financeira com os padrões preenchidos. RN-153 (decisão do dono, 2026-12-10): o modo teste acabou e o
+ * 1º ciclo oficial já vale, mantendo as peladas registradas. `mode` é sempre 'official', mesmo que a nuvem ainda
+ * guarde 'test'; assim o "zerar" passa a exigir APAGAR TUDO (RN-132).
+ */
 export function financeSettings(settings = {}) {
   const f = settings?.finance || {};
   return {
-    mode: f.mode === 'official' ? 'official' : 'test',
+    mode: 'official',
     pixKey: f.pixKey || '',
     pixName: f.pixName || '',
     pixCopyPaste: f.pixCopyPaste || '',
@@ -443,6 +447,41 @@ export function financeAthletes(players = [], sessions = [], finance = {}) {
   for (const x of finance.partySettlements || []) add(x.pid, x.name);
   return [...known].map(([id, name]) => ({ id, name, removed: !players.some((p) => p.id === id) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/**
+ * RN-153: tabela geral de cashback — goleiros em cima e linha embaixo, cada seção em ordem alfabética.
+ * Colunas: presenças na linha e no gol do ciclo (sobre os jogos realizados), aportes e cashback do período.
+ * Goleiros = cadastrados como goleiro ou com presença no gol no ciclo; linha = cadastrados de linha ou com presença
+ * na linha. Quem jogou nas duas funções aparece nas duas seções com os mesmos números, separados por coluna
+ * (nunca somados). Fora do cadastro e sem presença no ciclo: fica na linha. `query` filtra pelo nome.
+ */
+export function cashbackTable(players = [], sessions = [], finance = {}, query = '') {
+  const cycles = cycleList(finance);
+  const cycle = cycles.find((c) => c.open) || cycles[cycles.length - 1];
+  const total = countedPeladas(sessions).filter((s) => cycleKey(cycles, dateOf(s)) === cycle.id).length;
+  const inCycle = attendanceRecords(sessions, finance).filter((r) => r.cycleId === cycle.id);
+  const typeOf = new Map(players.map((p) => [p.id, p.type === 'gk' ? 'gk' : 'line']));
+  const q = String(query || '').trim().toLocaleLowerCase('pt-BR');
+  const goalkeepers = [];
+  const line = [];
+  for (const a of financeAthletes(players, sessions, finance)) {
+    if (q && !a.name.toLocaleLowerCase('pt-BR').includes(q)) continue;
+    const mine = inCycle.filter((r) => r.pid === a.id);
+    const lineGames = mine.filter((r) => r.type === 'line').length;
+    const gkGames = mine.length - lineGames;
+    const cash = cycleCashback(a.id, sessions, finance, cycle.id);
+    const row = {
+      pid: a.id, name: a.name, removed: a.removed, total,
+      line: lineGames, gk: gkGames, contribCents: cash.contribCents, cashbackCents: cash.total,
+    };
+    const type = typeOf.get(a.id);
+    const inGk = type === 'gk' || gkGames > 0;
+    const inLine = type === 'line' || lineGames > 0 || !inGk;
+    if (inGk) goalkeepers.push({ ...row, section: 'gk', hybrid: inLine });
+    if (inLine) line.push({ ...row, section: 'line', hybrid: inGk });
+  }
+  return { cycle: { ...cycle, total }, goalkeepers, line };
 }
 
 // ---------------------------------------------------------------- pagamentos do dia (RN-119)

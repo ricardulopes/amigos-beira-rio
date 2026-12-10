@@ -68,8 +68,8 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   admin.js       permissões: visitante só lê × PIN mestre para qualquer alteração × senha master de estrelas
                  (RN-149: `assertPlayersWrite`, `starsChanges`; nível novo/alterado só com ela), formato do PIN
   roster.js      importação da base em lote: leitura da lista, plano (criar/atualizar/excluir), aplicação
-  finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix/modo teste
-                 (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, reset (RN-118 a RN-128);
+  finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix (modo teste encerrado, RN-153)
+                 (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, tabela de cashback (RN-153), reset (RN-118 a RN-128);
                  proteções: ranking guardado, reabrir ciclo, acerto da festa, zerar seguro (RN-129 a RN-132)
 src/cloud/diff.js  mescla em três vias das configurações entre admins (RN-133, `mergeAppState`; chamada: `mergeCall`, RN-152)
 src/storage/   persistência (storage.js): esquema, pilha de desfazer, exportar/importar backup
@@ -169,7 +169,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 236 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 242 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

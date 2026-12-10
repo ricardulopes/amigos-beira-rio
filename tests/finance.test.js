@@ -6,7 +6,7 @@ import {
   FINANCE_RULES, formatMoney, parseMoney, financeSettings, setPixConfig, setPixQr, attendanceRecords, cyclesAvailable,
   cycleRanking, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution,
   resetPreview, resetCycle, validate, cycleList, currentCycle, closeCycle, startCycle, suggestCycleLabel, FIRST_CYCLE_ID, NEXT_CYCLE,
-  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, resetWord,
+  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, resetWord,
   CALL_PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
 } from '../src/domain/index.js';
 
@@ -44,11 +44,16 @@ suite('Financeiro — dinheiro e configuração', () => {
     assert.equal(FINANCE_RULES.topGk, 4);
   });
 
-  test('Modo teste fica ligado até o primeiro "zerar"; padrões vazios', () => {
+  test('RN-153: modo teste encerrado — sempre ciclo oficial, mesmo com "test" gravado na nuvem; padrões vazios', () => {
     const f = financeSettings({});
-    assert.equal(f.mode, 'test');
+    assert.equal(f.mode, 'official');
     assert.deepEqual(f.contributions, []);
+    assert.equal(financeSettings({ finance: { mode: 'test' } }).mode, 'official', 'aviso de modo teste não volta');
     assert.equal(financeSettings({ finance: { mode: 'official' } }).mode, 'official');
+    const s = [pel('a', '2026-11-29T09:00:00', [L('x')]), pel('b', '2026-12-06T09:00:00', [L('x')])];
+    const t = cashbackTable([], s, financeSettings({ finance: { mode: 'test' } }));
+    assert.equal(t.cycle.id, FIRST_CYCLE_ID);
+    assert.equal(t.cycle.total, 2, 'as peladas já registradas continuam no 1º ciclo oficial');
   });
 
   test('RN-125: chave Pix, recebedor, "Copia e Cola" e QR Code validados', () => {
@@ -256,26 +261,23 @@ suite('Financeiro — pagamentos do dia e reset', () => {
     assert.equal(p.rows.find((r) => r.pid === 'T1G1').method, 'exempt');
   });
 
-  test('RN-127: zerar apaga peladas e aportes, mantém Pix e cadastro, e inicia o ciclo oficial', () => {
+  test('RN-127/RN-132/RN-153: zerar (APAGAR TUDO) apaga peladas e aportes, mantém Pix e cadastro e recomeça o 1º ciclo', () => {
     const draft = pel('b', '2026-08-09T09:00:00', [L('x')], { status: 'draft' });
     const s = [pel('a', '2026-08-02T09:00:00', [L('x')])];
     let f = setPixConfig(fin(), { pixKey: 'chave' });
     f = addContribution(f, { pid: 'x', amount: '30' }).finance;
-    assert.deepEqual(resetPreview([...s, draft], f), { peladas: 2, started: 1, contributions: 1, live: false, draft: true, official: false });
-    assert.throws(() => resetCycle({ sessions: [...s, draft], finance: f, confirm: 'ZERAR' }), /rascunho/, 'RN-132: rascunho bloqueia o zerar');
-    assert.throws(() => resetCycle({ sessions: s, finance: f, confirm: 'zera' }), /Digite ZERAR/);
-    const r = resetCycle({ sessions: s, finance: f, confirm: ' zerar ' }, '2027-01-01T00:00:00');
+    assert.deepEqual(resetPreview([...s, draft], f), { peladas: 2, started: 1, contributions: 1, live: false, draft: true, official: true });
+    assert.equal(resetWord(f), 'APAGAR TUDO', 'RN-153: já no ciclo oficial, a palavra é a mais forte');
+    assert.throws(() => resetCycle({ sessions: [...s, draft], finance: f, confirm: 'APAGAR TUDO' }), /rascunho/, 'RN-132: rascunho bloqueia o zerar');
+    assert.throws(() => resetCycle({ sessions: s, finance: f, confirm: 'ZERAR' }), /Digite APAGAR TUDO/);
+    const r = resetCycle({ sessions: s, finance: f, confirm: ' apagar tudo ' }, '2027-01-01T00:00:00');
     assert.deepEqual(r.sessions, []);
     assert.deepEqual(r.finance.contributions, []);
     assert.equal(r.finance.pixKey, 'chave');
     assert.equal(r.finance.mode, 'official');
     assert.equal(r.finance.cycleStart, '2027-01-01T00:00:00');
     assert.deepEqual(cycleList(r.finance).map((c) => [c.id, c.start, c.open]), [[FIRST_CYCLE_ID, '2027-01-01T00:00:00', true]], 'ciclos voltam ao 1º');
-    assert.throws(() => resetCycle({ sessions: [pel('c', '2026-08-02T09:00:00', [L('x')], { status: 'live' })], finance: f, confirm: 'ZERAR' }), /andamento/);
-    // RN-132: no ciclo oficial a palavra é mais forte
-    assert.equal(resetWord(r.finance), 'APAGAR TUDO');
-    assert.throws(() => resetCycle({ sessions: s, finance: r.finance, confirm: 'ZERAR' }), /APAGAR TUDO/);
-    assert.equal(resetCycle({ sessions: s, finance: r.finance, confirm: 'apagar tudo' }).sessions.length, 0);
+    assert.throws(() => resetCycle({ sessions: [pel('c', '2026-08-02T09:00:00', [L('x')], { status: 'live' })], finance: f, confirm: 'APAGAR TUDO' }), /andamento/);
   });
 });
 
@@ -355,6 +357,46 @@ suite('Financeiro — proteções (RN-120, RN-129 a RN-132)', () => {
     assert.equal(st.previousCashbacks[0].settlement, null);
     const id = st.previousCashbacks[1].settlement.id;
     assert.equal(unsettleParty(f, id).partySettlements.length, 0);
+  });
+
+  test('RN-153: tabela de cashback — goleiros em cima e linha embaixo, cada seção em ordem alfabética', () => {
+    const players = [L('zeca', 'Zeca'), G('vito', 'Vito'), L('ary', 'Ary'), G('abel', 'Abel'), L('bia', 'Bia')];
+    const paid = { zeca: 'pix', ary: 'card', bia: 'cash' };
+    const s = [
+      pel('a', '2026-11-29T09:00:00', [L('zeca', 'Zeca'), L('ary', 'Ary'), G('vito', 'Vito'), G('abel', 'Abel')], { payments: paid }),
+      pel('b', '2026-12-06T09:00:00', [L('zeca', 'Zeca'), L('bia', 'Bia'), G('abel', 'Abel')], { payments: paid }),
+    ];
+    const f = addContribution(fin(), { pid: 'vito', name: 'Vito', amount: '30' }).finance;
+    const t = cashbackTable(players, s, f);
+    assert.deepEqual(t.goalkeepers.map((r) => r.name), ['Abel', 'Vito']);
+    assert.deepEqual(t.line.map((r) => r.name), ['Ary', 'Bia', 'Zeca']);
+    const abel = t.goalkeepers[0];
+    assert.deepEqual([abel.line, abel.gk, abel.total, abel.contribCents, abel.cashbackCents], [0, 2, 2, 0, 0], 'presença no gol não gera cashback automático');
+    const vito = t.goalkeepers[1];
+    assert.deepEqual([vito.gk, vito.contribCents, vito.cashbackCents], [1, 3000, 3000], 'cashback do goleiro vem do aporte');
+    const zeca = t.line[2];
+    assert.deepEqual([zeca.line, zeca.gk, zeca.total, zeca.cashbackCents], [2, 0, 2, 600]);
+    assert.deepEqual(cashbackTable(players, s, f, 'BI').line.map((r) => r.name), ['Bia'], 'busca por nome, sem diferenciar maiúsculas');
+    assert.deepEqual(cashbackTable(players, s, f, 'bi').goalkeepers, []);
+  });
+
+  test('RN-153: atleta híbrido aparece nas duas seções com linha e gol separados (sem somar)', () => {
+    const players = [L('cris', 'Cris'), L('ana', 'Ana'), G('davi', 'Davi')];
+    const s = [
+      pel('a', '2026-11-22T09:00:00', [L('cris', 'Cris'), L('ana', 'Ana'), G('davi', 'Davi')], { payments: { cris: 'pix', ana: 'pix' } }),
+      pel('b', '2026-11-29T09:00:00', [G('cris', 'Cris'), L('ana', 'Ana'), G('davi', 'Davi')], { payments: { ana: 'pix' } }),
+      pel('c', '2026-12-06T09:00:00', [L('cris', 'Cris'), L('davi', 'Davi')], { payments: { cris: 'pix', davi: 'pix' } }),
+    ];
+    const t = cashbackTable(players, s, fin());
+    assert.deepEqual(t.goalkeepers.map((r) => r.name), ['Cris', 'Davi'], 'híbrido de linha sobe para os goleiros');
+    assert.deepEqual(t.line.map((r) => r.name), ['Ana', 'Cris', 'Davi'], 'e repete na linha, em ordem alfabética');
+    const cg = t.goalkeepers.find((r) => r.pid === 'cris');
+    const cl = t.line.find((r) => r.pid === 'cris');
+    assert.deepEqual([cg.line, cg.gk, cg.total, cg.cashbackCents], [2, 1, 3, 600], 'linha 2/3 e gol 1/3, nunca 3 jogos somados');
+    assert.deepEqual([cl.line, cl.gk, cl.cashbackCents], [cg.line, cg.gk, cg.cashbackCents], 'mesmos números nas duas seções');
+    assert.ok(cg.hybrid && cl.hybrid && !t.line[0].hybrid);
+    const dl = t.line.find((r) => r.pid === 'davi');
+    assert.deepEqual([dl.line, dl.gk, dl.cashbackCents], [1, 2, 300], 'goleiro que jogou na linha paga e ganha só os R$ 3 da linha');
   });
 
   test('Goleiro excluído do cadastro que só tem aportes continua com extrato acessível', () => {

@@ -217,7 +217,7 @@ function resetModal(m) {
       <li>${pv.peladas} pelada(s) com histórico, presenças e pagamentos (${pv.started} iniciada(s));</li>
       <li>${pv.contributions} aporte(s) de cashback (${formatMoney(total)}).</li>
     </ul>
-    <p class="small">Continuam: cadastro de atletas (${app.db.players.length}), configuração do Pix e ajustes. Depois disso o app sai do modo teste e começa o <b>ciclo oficial</b> do zero.</p>
+    <p class="small">Continuam: cadastro de atletas (${app.db.players.length}), configuração do Pix e ajustes. Depois disso o <b>1º ciclo</b> recomeça do zero.</p>
     <p class="small">Não dá para desfazer. Se quiser guardar uma cópia, exporte o backup antes: <button class="btn small" data-act="export">⬇ Exportar backup</button></p>
     <label class="field"><span>Digite <b>${word}</b> para confirmar</span><input id="m-confirm" data-input="m:confirm" value="${esc(m.confirm || '')}" autocomplete="off" autocapitalize="characters"></label>`;
   return shell(pv.official ? 'Apagar todo o histórico' : 'Zerar lançamentos de teste', body,

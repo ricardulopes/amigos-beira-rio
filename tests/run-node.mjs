@@ -11,6 +11,7 @@ import './finance.test.js';
 import './goalkeepers.test.js';
 import './call.test.js';
 import './theme.test.js';
+import './caixa.test.js';
 import './isolation.test.js';
 
 const results = await runAll();

@@ -467,6 +467,20 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .tbl.rank tr.q td { background: color-mix(in srgb, var(--abr-yellow) 16%, var(--surface)); }
 .tbl.rank tr.q td:first-child { font-weight: 800; color: var(--brand-fg); }
 .tbl.rank tr.cut td { background: var(--brand); color: #fff; font-weight: 800; font-size: 12px; text-align: center; box-shadow: inset 0 -3px 0 var(--abr-yellow); }
+/* tabela geral de cashback (RN-153): 5 colunas que cabem em 360 px, nome quebra linha se precisar */
+.tbl.cbt { margin-top: 10px; table-layout: fixed; font-size: 13.5px; }
+.tbl.cbt th, .tbl.cbt td { padding: 9px 4px; }
+.tbl.cbt th:first-child, .tbl.cbt td:first-child { padding-left: 10px; }
+.tbl.cbt th:last-child, .tbl.cbt td:last-child { padding-right: 10px; }
+.tbl.cbt thead th:nth-child(2), .tbl.cbt thead th:nth-child(3) { width: 13%; }
+.tbl.cbt thead th:nth-child(4) { width: 18%; }
+.tbl.cbt thead th:nth-child(5) { width: 20%; }
+.tbl.cbt td.who { overflow-wrap: anywhere; font-weight: 600; }
+.tbl.cbt td small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.tbl.cbt td.cb { font-weight: 800; color: var(--brand-fg); }
+.tbl.cbt tbody tr[data-act] { cursor: pointer; }
+.tbl.cbt tbody tr[data-act]:active td { background: var(--line); }
+.tbl.cbt tr.sec th { background: var(--brand); color: #fff; font-size: 12px; font-weight: 800; box-shadow: inset 0 -3px 0 var(--abr-yellow); }
 .stmt-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 18px; }
 .party { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--info-bg); font-size: 14.5px; }
 .party.paid { background: color-mix(in srgb, var(--abr-yellow) 30%, var(--surface)); }

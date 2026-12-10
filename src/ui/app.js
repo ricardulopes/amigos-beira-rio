@@ -285,20 +285,13 @@ function themeChanged({ saved }) {
 
 // ------------------------------------------------------------------ financeiro (RN-118 a RN-127)
 
-const MY_ATHLETE = 'pelada.meuAtleta'; // escolha do extrato, só neste aparelho
+// RN-153: a aba Cashback abre sempre na tabela geral; o detalhe só abre ao tocar num atleta.
+// A antiga escolha "meu nome" do extrato deixou de existir: limpa a chave guardada neste aparelho.
+app.ui.stmtPid = null;
 try {
-  app.ui.stmtPid = localStorage.getItem(MY_ATHLETE) || null;
+  localStorage.removeItem('pelada.meuAtleta');
 } catch {
-  app.ui.stmtPid = null;
-}
-
-function rememberAthlete(pid) {
-  try {
-    if (pid) localStorage.setItem(MY_ATHLETE, pid);
-    else localStorage.removeItem(MY_ATHLETE);
-  } catch {
-    /* sem armazenamento: vale só nesta abertura */
-  }
+  /* sem armazenamento: nada a limpar */
 }
 
 /** Aplica uma mudança do domínio em settings.finance e grava (aportes, Pix). */
@@ -874,16 +867,15 @@ const actions = {
   },
   'stmt-pick': (d) => {
     app.ui.stmtPid = d.id;
-    app.ui.financeTab = 'extrato';
+    app.ui.financeTab = 'cashback';
     app.ui.financeQuery = '';
-    rememberAthlete(d.id);
     window.scrollTo(0, 0);
     if (app.ui.route !== '/caixa') navigate('/caixa');
     else render();
   },
   'stmt-clear': () => {
     app.ui.stmtPid = null;
-    rememberAthlete(null);
+    app.ui.financeTab = 'cashback';
     render();
   },
   'pix-open': () => openModal('pix', {}),

@@ -9,7 +9,7 @@ import {
   vestOf, vestName, incomingVest, outGallery, gameBoard, drawLineup, historyRanking, RANKING_PERIODS, RANKING_SORTS, RANKING_MIN_GAMES,
   financeSettings, cyclesAvailable, cycleRanking, cycleList, NEXT_CYCLE, statement, paymentSummary, formatMoney, PAYMENT_METHODS, FINANCE_RULES,
   CALL_PAYMENT_METHODS, lineLimitStatus, callPaymentOf, cashReport,
-  groupCashback, closedCycleOf, reopenInfo, financeAthletes, usesGkQueue, goalkeeperPreview,
+  groupCashback, closedCycleOf, reopenInfo, financeAthletes, cashbackTable, usesGkQueue, goalkeeperPreview,
 } from '../domain/index.js';
 
 export const CLUB_NAME = 'Amigos Beira Rio';
@@ -568,14 +568,15 @@ export function financeView() {
   const admin = adminActive();
   const f = financeSettings(app.db.settings);
   let tab = app.ui.financeTab || 'ranking';
+  if (tab === 'extrato') tab = 'cashback'; // nome antigo da aba (RN-153)
   if (!admin && (tab === 'caixa' || tab === 'aportes')) tab = 'ranking';
   const t = (k, l) => `<button class="chip ${tab === k ? 'on' : ''}" data-act="ftab" data-tab="${k}">${l}</button>`;
   const lock = `<button class="btn small admin-chip ${admin ? 'on' : ''}" data-act="admin-toggle" aria-label="${admin ? 'Bloquear modo administrador' : 'Entrar no modo administrador'}">${admin ? '🔓' : '🔒'}</button>`;
-  const body = { extrato: statementTab, pix: pixTab, caixa: cashTab, aportes: contributionsTab }[tab] || rankingTab;
+  const body = { cashback: statementTab, pix: pixTab, caixa: cashTab, aportes: contributionsTab }[tab] || rankingTab;
+  // RN-153: o 1º ciclo oficial já vale; não há mais aviso de modo teste nesta tela.
   return `${header('Caixa e ranking', { right: lock })}
   <main class="page">
-    ${f.mode === 'test' ? '<div class="alert warn small">🧪 Modo teste: presenças, pagamentos e aportes já valem para conferir, mas serão zerados antes do ciclo oficial.</div>' : ''}
-    <div class="chips scroll-x">${t('ranking', '🏆 Ranking')}${t('extrato', '📄 Extrato')}${t('pix', '💠 Pix')}${admin ? t('caixa', '💰 Caixa do dia') + t('aportes', '➕ Aportes') : ''}</div>
+    <div class="chips scroll-x">${t('ranking', '🏆 Ranking')}${t('cashback', '💲 Cashback')}${t('pix', '💠 Pix')}${admin ? t('caixa', '💰 Caixa do dia') + t('aportes', '➕ Aportes') : ''}</div>
     ${body(f, admin)}
   </main>`;
 }
@@ -627,17 +628,33 @@ function partyLine(pid, c, admin) {
   return `<li><div>Desde ${esc(c.sinceLabel)}: cashback <b>${formatMoney(c.total)}</b> — ${state}</div>${btn}</li>`;
 }
 
+/** RN-153: tabela geral de cashback (goleiros em cima, linha embaixo); toque numa linha abre o detalhe do atleta. */
+function cashbackTableView(f) {
+  const tb = cashbackTable(app.db.players, app.db.sessions, f, app.ui.financeQuery);
+  const money = (c) => formatMoney(c).replace('R$ ', '');
+  const row = (r) => `<tr data-act="stmt-pick" data-id="${esc(r.pid)}">
+      <td class="who"><span class="name">${esc(r.name)}</span>${r.removed ? '<small class="muted"> (fora do cadastro)</small>' : ''}</td>
+      <td class="num">${r.line}<small>/${r.total}</small></td>
+      <td class="num">${r.gk}<small>/${r.total}</small></td>
+      <td class="num">${r.contribCents ? money(r.contribCents) : '<span class="muted">—</span>'}</td>
+      <td class="num cb">${money(r.cashbackCents)}</td></tr>`;
+  const section = (title, rows) => `<tr class="sec"><th colspan="5" scope="colgroup">${title} (${rows.length})</th></tr>${rows.map(row).join('')
+    || '<tr><td colspan="5" class="muted small">Ninguém encontrado.</td></tr>'}`;
+  const empty = !tb.goalkeepers.length && !tb.line.length;
+  return `<p class="small"><b>${esc(tb.cycle.label)}</b> · ${cyclePeriod(tb.cycle)} · <b>${tb.cycle.total}</b> jogo(s) realizados. Toque num atleta para ver o detalhe.</p>
+    <input id="fsearch" class="search" type="search" placeholder="Pesquisar atleta" value="${esc(app.ui.financeQuery || '')}" data-input="fsearch" autocomplete="off">
+    ${empty ? '<div class="card empty">Nenhum atleta encontrado.</div>' : `<table class="tbl cbt">
+      <thead><tr><th>Atleta</th><th class="num">Linha</th><th class="num">Gol</th><th class="num">Aportes</th><th class="num">Cashback</th></tr></thead>
+      <tbody>${section('🧤 Goleiros', tb.goalkeepers)}${section('Linha', tb.line)}</tbody>
+    </table>`}
+    <p class="muted small">Linha e Gol = presenças ÷ jogos realizados no ciclo, sempre separadas. Valores em R$. Cashback = ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga na linha + aportes; presença no gol não gera cashback. Quem jogou no gol e na linha aparece nas duas seções com os mesmos números.</p>`;
+}
+
 function statementTab(f) {
   const pid = app.ui.stmtPid;
   const athletes = financeAthletes(app.db.players, app.db.sessions, f);
   const known = new Map(athletes.map((x) => [x.id, x.name]));
-  if (!pid || !known.has(pid)) {
-    const q = (app.ui.financeQuery || '').trim().toLowerCase();
-    const list = athletes.filter((x) => !q || x.name.toLowerCase().includes(q));
-    return `<p class="small">Escolha seu nome para ver jogos, cashback e quanto falta para a festa.</p>
-      <input id="fsearch" class="search" type="search" placeholder="Pesquisar atleta" value="${esc(app.ui.financeQuery || '')}" data-input="fsearch" autocomplete="off">
-      <ul class="list">${list.map((x) => `<li class="row" data-act="stmt-pick" data-id="${esc(x.id)}"><div class="grow name">${esc(x.name)}${x.removed ? ' <span class="muted small">(fora do cadastro)</span>' : ''}</div><span class="chev">›</span></li>`).join('') || '<li class="empty-row">Nenhum atleta encontrado.</li>'}</ul>`;
-  }
+  if (!pid || !known.has(pid)) return cashbackTableView(f);
   const admin = adminActive();
   const st = statement(pid, app.db.sessions, f);
   const c = st.cashback;
@@ -647,7 +664,7 @@ function statementTab(f) {
     ? `<li><span class="muted">${dateShort(e.date)}</span> ${esc(e.title)} · ${e.type === 'gk' ? '🧤 gol' : 'linha'} · ${pay(e.payment)}<b class="amt">${e.cents ? `+${formatMoney(e.cents)}` : e.type === 'line' ? '<span class="muted small">sem cashback</span>' : '—'}</b></li>`
     : `<li><span class="muted">${dateShort(e.date)}</span> ${esc(e.title)}<b class="amt">+${formatMoney(e.cents)}</b></li>`).join('');
   return `<div class="card stmt">
-      <div class="stmt-name"><b>${esc(known.get(pid))}</b><button class="btn small ghost" data-act="stmt-clear">Trocar</button></div>
+      <div class="stmt-name"><b>${esc(known.get(pid))}</b><button class="btn small ghost" data-act="stmt-clear">← Tabela</button></div>
       <div class="counters c3">
         <div><b>${sem.line}<small>/${sem.total}</small></b><span>jogos de linha · ${sem.linePct}%</span></div>
         <div><b>${sem.gk}</b><span>jogos no gol</span></div>

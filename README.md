@@ -103,10 +103,10 @@ dia (chamada, esteira, pagamentos, sorteio…), mas **só quem tem a senha maste
 - **Trocar:** Ajustes → 🔐 Alterar senha master de estrelas (pede a senha atual), ou de novo no SQL Editor.
 - 5 erros seguidos bloqueiam novas tentativas por 30 s, dobrando até 5 min.
 
-## Caixa: presenças, pagamentos, cashback e rankings (modo teste)
+## Caixa: presenças, pagamentos, cashback e rankings
 
-Aba **Caixa** (💲 na barra de baixo). Está em **modo teste**: tudo já funciona e grava na nuvem, mas
-será zerado antes do ciclo oficial.
+Aba **Caixa** (💲 na barra de baixo). O **1º ciclo oficial** já está valendo (desde 10/12/2026 não há mais modo teste);
+as peladas registradas antes disso fazem parte dele.
 - **Presença:** quem está na pelada ganha uma presença quando ela é **iniciada** (sorteio não iniciado não conta).
 - **Linha:** R$ 18 por pelada (R$ 15 operacional + R$ 3 de cashback). Cada presença **paga** (Pix, Cartão ou
   Dinheiro) soma **R$ 3** ao cashback; pendente ou Isento não soma (o crédito aparece quando o pagamento é marcado).
@@ -122,8 +122,11 @@ será zerado antes do ciclo oficial.
   Ao encerrar, o ranking fica **guardado (🔒)**: não muda mais, e as peladas desse ciclo não podem ser excluídas.
   Encerrou por engano? **↩️ Reabrir último ciclo encerrado** (digitar REABRIR); se um ciclo novo já foi iniciado,
   só dá enquanto ele estiver vazio.
-- **Extrato (qualquer pessoa):** escolha seu nome e veja jogos, %, cashback, quanto falta para a festa, pendências e
-  o cashback de todos os períodos anteriores. O admin registra ali o **acerto da festa** de cada período.
+- **Cashback (qualquer pessoa):** tabela geral com **🧤 Goleiros** em cima e **Linha** embaixo, cada parte em ordem
+  alfabética, com a busca por nome. Colunas: **Linha** e **Gol** (presenças / jogos realizados no ciclo, sempre
+  separadas), **Aportes** e **Cashback** (R$). Quem jogou no gol e na linha aparece nas duas partes, com os mesmos
+  números. Toque num atleta para ver o detalhe (peladas, lançamentos, aportes, quanto falta para a festa e períodos
+  anteriores) e em **← Tabela** para voltar. O admin registra no detalhe o **acerto da festa** de cada período.
 - **Pix:** chave, "Copia e Cola" e QR Code da tesouraria, com botão de copiar (também no atalho 💠 da tela inicial).
 - **Na chamada (admin):** na frente de cada atleta de linha marcado há **Pix / Cartão / Dinheiro**. Toque para marcar,
   toque de novo para voltar a pendente. Vale antes do sorteio (vai junto para a pelada) e durante a pelada (intervalo).
