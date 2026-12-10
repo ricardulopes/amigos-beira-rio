@@ -6,7 +6,7 @@ import {
   FINANCE_RULES, formatMoney, parseMoney, financeSettings, setPixConfig, setPixQr, attendanceRecords, cyclesAvailable,
   cycleRanking, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution,
   resetPreview, resetCycle, validate, cycleList, currentCycle, closeCycle, startCycle, suggestCycleLabel, FIRST_CYCLE_ID, NEXT_CYCLE,
-  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, resetWord,
+  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, resetWord,
   CALL_PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
 } from '../src/domain/index.js';
 
@@ -359,44 +359,63 @@ suite('Financeiro — proteções (RN-120, RN-129 a RN-132)', () => {
     assert.equal(unsettleParty(f, id).partySettlements.length, 0);
   });
 
-  test('RN-153: tabela de cashback — goleiros em cima e linha embaixo, cada seção em ordem alfabética', () => {
-    const players = [L('zeca', 'Zeca'), G('vito', 'Vito'), L('ary', 'Ary'), G('abel', 'Abel'), L('bia', 'Bia')];
-    const paid = { zeca: 'pix', ary: 'card', bia: 'cash' };
+  test('RN-155: presença única "X/Y · Z%", cada atleta uma vez, goleiros em cima; padrão por presença', () => {
+    const players = [L('zeca', 'Zeca'), G('vito', 'Vito (Gol)'), L('ary', 'Ary'), G('abel', 'Abel (Gol)'), L('bia', 'Bia'), L('caio', 'Caio')];
+    const paid = { zeca: 'pix', ary: 'card', bia: 'cash', caio: 'pix' };
     const s = [
-      pel('a', '2026-11-29T09:00:00', [L('zeca', 'Zeca'), L('ary', 'Ary'), G('vito', 'Vito'), G('abel', 'Abel')], { payments: paid }),
-      pel('b', '2026-12-06T09:00:00', [L('zeca', 'Zeca'), L('bia', 'Bia'), G('abel', 'Abel')], { payments: paid }),
+      pel('a', '2026-11-22T09:00:00', [L('zeca', 'Zeca'), L('ary', 'Ary'), G('vito', 'Vito (Gol)'), G('abel', 'Abel (Gol)')], { payments: paid }),
+      pel('b', '2026-11-29T09:00:00', [L('zeca', 'Zeca'), L('bia', 'Bia'), G('abel', 'Abel (Gol)')], { payments: paid }),
+      pel('c', '2026-12-06T09:00:00', [L('zeca', 'Zeca'), L('bia', 'Bia'), L('caio', 'Caio'), G('abel', 'Abel (Gol)')], { payments: { zeca: 'pix', caio: 'pix' } }),
+      pel('d', '2026-12-09T09:00:00', [L('caio', 'Caio')], { payments: paid }),
     ];
-    const f = addContribution(fin(), { pid: 'vito', name: 'Vito', amount: '30' }).finance;
+    const f = addContribution(fin(), { pid: 'vito', name: 'Vito (Gol)', amount: '30', at: '2026-12-01T10:00:00' }).finance;
     const t = cashbackTable(players, s, f);
-    assert.deepEqual(t.goalkeepers.map((r) => r.name), ['Abel', 'Vito']);
-    assert.deepEqual(t.line.map((r) => r.name), ['Ary', 'Bia', 'Zeca']);
+    assert.equal(t.sort, 'presence');
+    assert.deepEqual(t.goalkeepers.map((r) => [r.name, r.presence]), [['Abel (Gol)', '3/4 · 75%'], ['Vito (Gol)', '1/4 · 25%']]);
+    // Zeca 3/4; Bia e Caio 2/4 (empate desempata pelo cashback: Caio 6,00 × Bia 3,00); Ary 1/4.
+    assert.deepEqual(t.line.map((r) => [r.name, r.presence, r.cashbackCents]), [
+      ['Zeca', '3/4 · 75%', 900], ['Caio', '2/4 · 50%', 600], ['Bia', '2/4 · 50%', 300], ['Ary', '1/4 · 25%', 300],
+    ]);
+    const ids = [...t.goalkeepers, ...t.line].map((r) => r.pid);
+    assert.equal(new Set(ids).size, ids.length, 'ninguém repetido entre as seções');
+    for (const r of [...t.goalkeepers, ...t.line]) assert.ok(!('line' in r) && !('gk' in r), 'sem colunas separadas de linha e gol');
     const abel = t.goalkeepers[0];
-    assert.deepEqual([abel.line, abel.gk, abel.total, abel.contribCents, abel.cashbackCents], [0, 2, 2, 0, 0], 'presença no gol não gera cashback automático');
-    const vito = t.goalkeepers[1];
-    assert.deepEqual([vito.gk, vito.contribCents, vito.cashbackCents], [1, 3000, 3000], 'cashback do goleiro vem do aporte');
-    const zeca = t.line[2];
-    assert.deepEqual([zeca.line, zeca.gk, zeca.total, zeca.cashbackCents], [2, 0, 2, 600]);
+    assert.deepEqual([abel.contribCents, abel.cashbackCents], [0, 0], 'presença no gol não gera cashback automático');
+    assert.deepEqual([t.goalkeepers[1].contribCents, t.goalkeepers[1].cashbackCents], [3000, 3000], 'cashback do goleiro vem do aporte');
     assert.deepEqual(cashbackTable(players, s, f, 'BI').line.map((r) => r.name), ['Bia'], 'busca por nome, sem diferenciar maiúsculas');
-    assert.deepEqual(cashbackTable(players, s, f, 'bi').goalkeepers, []);
+    assert.equal(presenceText(0, 4), '0/4 · 0%');
+    assert.equal(presenceText(0, 0), '0/0 · 0%');
+    assert.equal(presenceText(2, 3), '2/3 · 67%');
   });
 
-  test('RN-153: atleta híbrido aparece nas duas seções com linha e gol separados (sem somar)', () => {
-    const players = [L('cris', 'Cris'), L('ana', 'Ana'), G('davi', 'Davi')];
+  test('RN-155: alternância para ordem alfabética (A–Z) nas duas seções; só duas ordens', () => {
+    const players = [L('zeca', 'Zeca'), G('vito', 'Vito (Gol)'), L('ary', 'Ary'), G('abel', 'Abel (Gol)'), L('bia', 'Bia')];
     const s = [
-      pel('a', '2026-11-22T09:00:00', [L('cris', 'Cris'), L('ana', 'Ana'), G('davi', 'Davi')], { payments: { cris: 'pix', ana: 'pix' } }),
-      pel('b', '2026-11-29T09:00:00', [G('cris', 'Cris'), L('ana', 'Ana'), G('davi', 'Davi')], { payments: { ana: 'pix' } }),
-      pel('c', '2026-12-06T09:00:00', [L('cris', 'Cris'), L('davi', 'Davi')], { payments: { cris: 'pix', davi: 'pix' } }),
+      pel('a', '2026-11-22T09:00:00', [L('zeca', 'Zeca'), G('vito', 'Vito (Gol)')]),
+      pel('b', '2026-11-29T09:00:00', [L('zeca', 'Zeca'), L('bia', 'Bia'), G('vito', 'Vito (Gol)')]),
+    ];
+    assert.deepEqual(CASHBACK_SORTS, ['presence', 'alpha']);
+    const p = cashbackTable(players, s, fin());
+    assert.deepEqual(p.goalkeepers.map((r) => r.name), ['Vito (Gol)', 'Abel (Gol)']);
+    assert.deepEqual(p.line.map((r) => r.name), ['Zeca', 'Bia', 'Ary']);
+    const a = cashbackTable(players, s, fin(), '', 'alpha');
+    assert.equal(a.sort, 'alpha');
+    assert.deepEqual(a.goalkeepers.map((r) => r.name), ['Abel (Gol)', 'Vito (Gol)']);
+    assert.deepEqual(a.line.map((r) => r.name), ['Ary', 'Bia', 'Zeca']);
+    assert.equal(cashbackTable(players, s, fin(), '', 'qualquer').sort, 'presence', 'ordem desconhecida volta ao padrão');
+  });
+
+  test('RN-155: entrada de linha que jogou no gol fica só na Linha, com a presença total (sem repetir)', () => {
+    const players = [L('cris', 'Cris'), G('davi', 'Davi (Gol)')];
+    const s = [
+      pel('a', '2026-11-22T09:00:00', [L('cris', 'Cris'), G('davi', 'Davi (Gol)')], { payments: { cris: 'pix' } }),
+      pel('b', '2026-11-29T09:00:00', [G('cris', 'Cris'), G('davi', 'Davi (Gol)')]),
     ];
     const t = cashbackTable(players, s, fin());
-    assert.deepEqual(t.goalkeepers.map((r) => r.name), ['Cris', 'Davi'], 'híbrido de linha sobe para os goleiros');
-    assert.deepEqual(t.line.map((r) => r.name), ['Ana', 'Cris', 'Davi'], 'e repete na linha, em ordem alfabética');
-    const cg = t.goalkeepers.find((r) => r.pid === 'cris');
-    const cl = t.line.find((r) => r.pid === 'cris');
-    assert.deepEqual([cg.line, cg.gk, cg.total, cg.cashbackCents], [2, 1, 3, 600], 'linha 2/3 e gol 1/3, nunca 3 jogos somados');
-    assert.deepEqual([cl.line, cl.gk, cl.cashbackCents], [cg.line, cg.gk, cg.cashbackCents], 'mesmos números nas duas seções');
-    assert.ok(cg.hybrid && cl.hybrid && !t.line[0].hybrid);
-    const dl = t.line.find((r) => r.pid === 'davi');
-    assert.deepEqual([dl.line, dl.gk, dl.cashbackCents], [1, 2, 300], 'goleiro que jogou na linha paga e ganha só os R$ 3 da linha');
+    assert.deepEqual(t.goalkeepers.map((r) => r.name), ['Davi (Gol)']);
+    assert.deepEqual(t.line.map((r) => [r.name, r.presence, r.cashbackCents]), [['Cris', '2/2 · 100%', 300]]);
+    const gone = cashbackTable([L('cris', 'Cris')], s, fin());
+    assert.deepEqual(gone.goalkeepers.map((r) => [r.name, r.removed]), [['Davi (Gol)', true]], 'fora do cadastro: seção da última presença');
   });
 
   test('Goleiro excluído do cadastro que só tem aportes continua com extrato acessível', () => {

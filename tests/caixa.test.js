@@ -1,6 +1,6 @@
-// Tela de Caixa (RN-153): verificações no código da interface — sem aviso de modo teste, aba "Cashback",
-// tabela geral (goleiros em cima, linha embaixo) e detalhe do atleta ao tocar numa linha.
-// A ordenação e a regra do atleta híbrido são testadas no domínio (finance.test.js, cashbackTable).
+// Tela de Caixa (RN-153/RN-155): verificações no código da interface — sem aviso de modo teste, aba "Cashback",
+// tabela geral (goleiros em cima, linha embaixo) com coluna única de Presença, alternância de ordem e detalhe do
+// atleta ao tocar numa linha. A ordenação e as seções são testadas no domínio (finance.test.js, cashbackTable).
 import { suite, test, assert } from './harness.js';
 
 const isBrowser = typeof document !== 'undefined';
@@ -42,14 +42,30 @@ suite('Caixa — aba Cashback (RN-153)', () => {
     assert.ok(/tab === 'extrato'\) tab = 'cashback'/.test(fv), 'links antigos para "extrato" devem abrir a aba Cashback');
   });
 
-  test('Tabela geral: goleiros antes da linha, colunas Linha/Gol/Aportes/Cashback e busca mantida', async () => {
+  test('RN-155: tabela com coluna única Presença "X/Y · Z%", Aportes e Cashback; sem colunas Linha/Gol; busca mantida', async () => {
     const views = await readSource('../src/ui/views.js');
     const tv = fnBody(views, 'cashbackTableView');
-    assert.ok(/cashbackTable\(app\.db\.players, app\.db\.sessions, f, app\.ui\.financeQuery\)/.test(tv), 'a tabela vem do domínio, com o filtro da busca');
+    assert.ok(/cashbackTable\(app\.db\.players, app\.db\.sessions, f, app\.ui\.financeQuery, sort\)/.test(tv), 'a tabela vem do domínio, com busca e ordem');
     assert.ok(tv.indexOf("section('🧤 Goleiros', tb.goalkeepers)") < tv.indexOf("section('Linha', tb.line)"), 'goleiros vêm antes da linha');
-    for (const h of ['Atleta', 'Linha', 'Gol', 'Aportes', 'Cashback']) assert.ok(tv.includes(`>${h}</th>`), `coluna ${h} ausente`);
+    const head = tv.match(/<thead>([\s\S]*?)<\/thead>/)[1];
+    assert.deepEqual([...head.matchAll(/>([^<>]+)<\/th>/g)].map((m) => m[1]), ['Atleta', 'Presença', 'Aportes', 'Cashback']);
+    assert.ok(/\$\{r\.count\}<small>\/\$\{r\.total\}<\/small> <span class="pct">· \$\{r\.pct\}%<\/span>/.test(tv), 'presença no formato X/Y · Z%');
+    assert.ok(!/r\.line\b|r\.gk\b/.test(tv), 'sem colunas separadas de linha e gol');
     assert.ok(/data-input="fsearch"/.test(tv), 'busca por atleta mantida');
     assert.ok(fnBody(views, 'statementTab').includes('return cashbackTableView(f)'), 'sem atleta escolhido, a aba mostra a tabela');
+  });
+
+  test('RN-155: alternância visível Por presença (padrão) × A–Z, só leitura', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const tv = fnBody(views, 'cashbackTableView');
+    assert.ok(/const sort = app\.ui\.cbSort === 'alpha' \? 'alpha' : 'presence';/.test(tv), 'padrão = presença');
+    const btns = [...tv.matchAll(/data-act="cb-sort" data-v="(\w+)"/g)].map((m) => m[1]);
+    assert.deepEqual(btns, ['presence', 'alpha'], 'só as duas ordens');
+    const app = await readSource('../src/ui/app.js');
+    const act = app.slice(app.indexOf("'cb-sort': (d) => {"), app.indexOf("'stmt-clear': () => {"));
+    assert.ok(/app\.ui\.cbSort = d\.v === 'alpha' \? 'alpha' : 'presence';/.test(act) && /render\(\)/.test(act));
+    const free = app.match(/const FREE_ACTIONS = new Set\(\[([\s\S]*?)\]\)/)[1];
+    assert.ok(free.includes("'cb-sort'"), 'visitante também pode trocar a ordem');
   });
 
   test('Tocar num atleta abre o detalhe; "← Tabela" volta para a tabela', async () => {

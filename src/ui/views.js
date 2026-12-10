@@ -630,24 +630,30 @@ function partyLine(pid, c, admin) {
 
 /** RN-153: tabela geral de cashback (goleiros em cima, linha embaixo); toque numa linha abre o detalhe do atleta. */
 function cashbackTableView(f) {
-  const tb = cashbackTable(app.db.players, app.db.sessions, f, app.ui.financeQuery);
+  const sort = app.ui.cbSort === 'alpha' ? 'alpha' : 'presence';
+  const tb = cashbackTable(app.db.players, app.db.sessions, f, app.ui.financeQuery, sort);
   const money = (c) => formatMoney(c).replace('R$ ', '');
   const row = (r) => `<tr data-act="stmt-pick" data-id="${esc(r.pid)}">
       <td class="who"><span class="name">${esc(r.name)}</span>${r.removed ? '<small class="muted"> (fora do cadastro)</small>' : ''}</td>
-      <td class="num">${r.line}<small>/${r.total}</small></td>
-      <td class="num">${r.gk}<small>/${r.total}</small></td>
+      <td class="num pres">${r.count}<small>/${r.total}</small> <span class="pct">· ${r.pct}%</span></td>
       <td class="num">${r.contribCents ? money(r.contribCents) : '<span class="muted">—</span>'}</td>
       <td class="num cb">${money(r.cashbackCents)}</td></tr>`;
-  const section = (title, rows) => `<tr class="sec"><th colspan="5" scope="colgroup">${title} (${rows.length})</th></tr>${rows.map(row).join('')
-    || '<tr><td colspan="5" class="muted small">Ninguém encontrado.</td></tr>'}`;
+  const section = (title, rows) => `<tr class="sec"><th colspan="4" scope="colgroup">${title} (${rows.length})</th></tr>${rows.map(row).join('')
+    || '<tr><td colspan="4" class="muted small">Ninguém encontrado.</td></tr>'}`;
   const empty = !tb.goalkeepers.length && !tb.line.length;
+  // RN-155: só duas ordens — Presença (padrão) e A–Z.
+  const seg = `<div class="seg cb-sort" role="group" aria-label="Ordenar tabela">
+      <button class="${sort === 'presence' ? 'on' : ''}" data-act="cb-sort" data-v="presence" aria-pressed="${sort === 'presence'}">Por presença</button>
+      <button class="${sort === 'alpha' ? 'on' : ''}" data-act="cb-sort" data-v="alpha" aria-pressed="${sort === 'alpha'}">A–Z</button>
+    </div>`;
   return `<p class="small"><b>${esc(tb.cycle.label)}</b> · ${cyclePeriod(tb.cycle)} · <b>${tb.cycle.total}</b> jogo(s) realizados. Toque num atleta para ver o detalhe.</p>
     <input id="fsearch" class="search" type="search" placeholder="Pesquisar atleta" value="${esc(app.ui.financeQuery || '')}" data-input="fsearch" autocomplete="off">
+    ${seg}
     ${empty ? '<div class="card empty">Nenhum atleta encontrado.</div>' : `<table class="tbl cbt">
-      <thead><tr><th>Atleta</th><th class="num">Linha</th><th class="num">Gol</th><th class="num">Aportes</th><th class="num">Cashback</th></tr></thead>
+      <thead><tr><th>Atleta</th><th class="num">Presença</th><th class="num">Aportes</th><th class="num">Cashback</th></tr></thead>
       <tbody>${section('🧤 Goleiros', tb.goalkeepers)}${section('Linha', tb.line)}</tbody>
     </table>`}
-    <p class="muted small">Linha e Gol = presenças ÷ jogos realizados no ciclo, sempre separadas. Valores em R$. Cashback = ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga na linha + aportes; presença no gol não gera cashback. Quem jogou no gol e na linha aparece nas duas seções com os mesmos números.</p>`;
+    <p class="muted small">Presença = presenças ÷ jogos realizados no ciclo. Valores em R$. Cashback = ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga na linha + aportes; presença no gol não gera cashback.</p>`;
 }
 
 function statementTab(f) {

@@ -304,7 +304,7 @@ const FREE_ACTIONS = new Set([
   'share', 'share-copy', 'share-wa', 'share-native', 'export', 'share-backup', 'open-log', 'open-more',
   'admin-toggle', 'pin-ok', 'player-edit', 'player-admin-edit', 'cloud-sync', 'wipe', 'confirm-ok',
   'm-set', 'm-qty', 'm-pos', 'm-type', 'pick', 'roster-official', 'roster-current', 'roster-preview',
-  'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa',
+  'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa', 'cb-sort',
   'theme-toggle', 'theme-set', // aparência só deste aparelho (RN-151)
 ]);
 
@@ -926,6 +926,11 @@ const actions = {
     window.scrollTo(0, 0);
     if (app.ui.route !== '/caixa') navigate('/caixa');
     else render();
+  },
+  // RN-155: ordem da tabela de cashback (só neste aparelho, só leitura)
+  'cb-sort': (d) => {
+    app.ui.cbSort = d.v === 'alpha' ? 'alpha' : 'presence';
+    render();
   },
   'stmt-clear': () => {
     app.ui.stmtPid = null;

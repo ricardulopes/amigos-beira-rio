@@ -44,7 +44,7 @@ const READ_ONLY_ACTIONS = new Set([
   'admin-toggle', 'pin-ok', 'player-edit', 'player-admin-edit', 'cloud-sync', 'wipe', 'confirm-ok',
   'm-set', 'm-qty', 'm-pos', 'm-type', 'pick', 'roster-official', 'roster-current', 'roster-preview',
   // caixa: trocar aba/semestre, ver extrato, ver e copiar o Pix, abrir a aba de pagamentos (só leitura)
-  'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa',
+  'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa', 'cb-sort',
   // tema claro/escuro: preferência deste aparelho, fora dos dados da pelada (RN-151)
   'theme-toggle', 'theme-set',
 ]);

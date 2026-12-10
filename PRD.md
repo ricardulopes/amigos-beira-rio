@@ -814,7 +814,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   ativo** e as peladas já registradas (4 até hoje) pertencem a ele e são mantidas: o modo teste acabou **sem zerar
   nada**. (a) O domínio trata o financeiro sempre como ciclo oficial (`financeSettings().mode === 'official'`, mesmo que a
   nuvem ainda guarde "test"): some o aviso "🧪 Modo teste" da aba Caixa, Ajustes mostra "Ciclo oficial" e o "zerar"
-  (RN-127) passa a exigir **APAGAR TUDO** (RN-132). (b) A aba **Extrato** passa a se chamar **Cashback**. (c) Ela
+  (RN-127) passa a exigir **APAGAR TUDO** (RN-132). (b) A aba **Extrato** passa a se chamar **Cashback**. (c) *(Itens c e d substituídos pela RN-155.)* Ela
   abre numa **tabela geral** (`cashbackTable`), com a busca por atleta mantida: seção **Goleiros** em cima e **Linha**
   embaixo, cada uma em ordem alfabética, com as colunas **Linha** (presenças/jogos realizados no ciclo), **Gol**
   (idem), **Aportes** (R$, "—" sem aporte) e **Cashback** (R$, do período, RN-120/RN-128). Presença no gol nunca gera
@@ -847,6 +847,17 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   escalações dos jogos, sorteio) e 26 trechos de texto (log e jogos), nenhum ambíguo; financeiro sem nomes antigos;
   89 presenças antes e depois. Ficam como cadastros separados, por serem de tipo diferente (linha × goleiro), os pares
   Fonti/Fonti (Gol), JP/JP (Gol), Marcos/Marcos (Gol), Pedro/Pedro (Gol) e Wender/Wender gol — nada foi unificado.
+- **RN-155 — Tabela de cashback: presença única e ordem por presença** *(pedido do dono em 2026-12-10; substitui os
+  itens (c) e (d) da RN-153)*. (a) Cada atleta (entrada do cadastro) aparece **uma única vez**, na seção do seu tipo
+  no cadastro: **Goleiros** em cima (entradas de goleiro, ex.: "JP (Gol)"), **Linha** embaixo. Fora do cadastro: a
+  seção do tipo da última presença; sem presença, Linha. Não há mais repetição em duas seções. (b) As colunas Linha e
+  Gol viram uma coluna única **Presença** no formato `X/Y · Z%` (presenças do atleta no ciclo ÷ jogos realizados,
+  percentual arredondado; sem jogos realizados = 0%), seguida de **Aportes** ("—" sem aporte) e **Cashback** (R$). A
+  regra do cashback não muda (só presença paga na linha + aportes; gol não gera cashback). (c) **Ordem padrão: por
+  presença** (mais presenças primeiro; empate: maior cashback; depois nome). Um seletor visível "Por presença | A–Z"
+  troca para ordem alfabética; só essas duas ordens, escolha válida só nesta tela/aparelho (livre, só leitura). (d)
+  Tocar em qualquer linha continua abrindo o detalhe do atleta. Regras em `cashbackTable(..., query, sort)` e
+  `presenceText` (`src/domain/finance.js`).
 
 ---
 
@@ -884,7 +895,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 249 testes)
+## 18. Testes automatizados (cobertura atual: 251 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -901,7 +912,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
 | `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
-| `tests/caixa.test.js` | Aba Cashback (RN-153): sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
+| `tests/caixa.test.js` | Aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
 | `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 

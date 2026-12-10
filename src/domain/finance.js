@@ -449,39 +449,48 @@ export function financeAthletes(players = [], sessions = [], finance = {}) {
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
+/** RN-155: presença no formato "X/Y · Z%" (percentual arredondado; sem jogos realizados = 0%). */
+export function presenceText(count, total) {
+  return `${count}/${total} · ${total ? Math.round((count / total) * 100) : 0}%`;
+}
+
+export const CASHBACK_SORTS = ['presence', 'alpha'];
+
 /**
- * RN-153: tabela geral de cashback — goleiros em cima e linha embaixo, cada seção em ordem alfabética.
- * Colunas: presenças na linha e no gol do ciclo (sobre os jogos realizados), aportes e cashback do período.
- * Goleiros = cadastrados como goleiro ou com presença no gol no ciclo; linha = cadastrados de linha ou com presença
- * na linha. Quem jogou nas duas funções aparece nas duas seções com os mesmos números, separados por coluna
- * (nunca somados). Fora do cadastro e sem presença no ciclo: fica na linha. `query` filtra pelo nome.
+ * RN-153/RN-155: tabela geral de cashback — Goleiros em cima e Linha embaixo, cada atleta (entrada do cadastro) uma
+ * única vez, na seção do seu tipo no cadastro (fora do cadastro: o tipo da última presença; sem presença: linha).
+ * Colunas: Presença (presenças do ciclo ÷ jogos realizados, "X/Y · Z%"), Aportes e Cashback do período.
+ * Ordem `sort`: 'presence' (padrão: mais presenças, depois maior cashback, depois nome) ou 'alpha' (A–Z).
+ * `query` filtra pelo nome.
  */
-export function cashbackTable(players = [], sessions = [], finance = {}, query = '') {
+export function cashbackTable(players = [], sessions = [], finance = {}, query = '', sort = 'presence') {
   const cycles = cycleList(finance);
   const cycle = cycles.find((c) => c.open) || cycles[cycles.length - 1];
   const total = countedPeladas(sessions).filter((s) => cycleKey(cycles, dateOf(s)) === cycle.id).length;
-  const inCycle = attendanceRecords(sessions, finance).filter((r) => r.cycleId === cycle.id);
+  const records = attendanceRecords(sessions, finance);
+  const inCycle = records.filter((r) => r.cycleId === cycle.id);
   const typeOf = new Map(players.map((p) => [p.id, p.type === 'gk' ? 'gk' : 'line']));
+  for (const r of records) if (!players.some((p) => p.id === r.pid)) typeOf.set(r.pid, r.type); // última presença
   const q = String(query || '').trim().toLocaleLowerCase('pt-BR');
   const goalkeepers = [];
   const line = [];
   for (const a of financeAthletes(players, sessions, finance)) {
     if (q && !a.name.toLocaleLowerCase('pt-BR').includes(q)) continue;
-    const mine = inCycle.filter((r) => r.pid === a.id);
-    const lineGames = mine.filter((r) => r.type === 'line').length;
-    const gkGames = mine.length - lineGames;
+    const count = inCycle.filter((r) => r.pid === a.id).length;
     const cash = cycleCashback(a.id, sessions, finance, cycle.id);
+    const section = typeOf.get(a.id) === 'gk' ? 'gk' : 'line';
     const row = {
-      pid: a.id, name: a.name, removed: a.removed, total,
-      line: lineGames, gk: gkGames, contribCents: cash.contribCents, cashbackCents: cash.total,
+      pid: a.id, name: a.name, removed: a.removed, section, count, total,
+      pct: total ? Math.round((count / total) * 100) : 0, presence: presenceText(count, total),
+      contribCents: cash.contribCents, cashbackCents: cash.total,
     };
-    const type = typeOf.get(a.id);
-    const inGk = type === 'gk' || gkGames > 0;
-    const inLine = type === 'line' || lineGames > 0 || !inGk;
-    if (inGk) goalkeepers.push({ ...row, section: 'gk', hybrid: inLine });
-    if (inLine) line.push({ ...row, section: 'line', hybrid: inGk });
+    (section === 'gk' ? goalkeepers : line).push(row);
   }
-  return { cycle: { ...cycle, total }, goalkeepers, line };
+  const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
+  const order = sort === 'alpha' ? byName : (a, b) => b.count - a.count || b.cashbackCents - a.cashbackCents || byName(a, b);
+  goalkeepers.sort(order);
+  line.sort(order);
+  return { cycle: { ...cycle, total }, sort: sort === 'alpha' ? 'alpha' : 'presence', goalkeepers, line };
 }
 
 // ---------------------------------------------------------------- pagamentos do dia (RN-119)
