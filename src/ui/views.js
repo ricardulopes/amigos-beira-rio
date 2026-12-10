@@ -849,7 +849,7 @@ function adminSection() {
     Sem PIN: ${Object.values(PUBLIC_ACTIONS).join('; ')}.</p>
     <p class="muted small">🔐 <b>Estrelas (nível dos atletas)</b> têm trava própria: para ${esc(STARS_ACTION)} é preciso a <b>senha master de estrelas</b>, diferente do PIN mestre e conferida no servidor a cada alteração.</p>
     <button class="btn wide" data-act="admin-toggle">${active ? 'Sair do modo administrador' : 'Entrar com o PIN mestre'}</button>
-    ${active ? '<button class="btn wide" data-act="pin-change">Alterar PIN mestre</button><button class="btn wide" data-act="stars-pin-change">🔐 Alterar senha master de estrelas</button><button class="btn wide" data-act="open-roster">⬆ Importar lista de atletas</button>' : ''}`;
+    ${active ? '<button class="btn wide" data-act="pin-change">Alterar PIN mestre</button><button class="btn wide" data-act="stars-pin-change">🔐 Alterar senha master de estrelas</button><button class="btn wide" data-act="open-roster">⬆ Importar lista de atletas</button><button class="btn wide" data-act="names-sync">🔁 Atualizar nomes no histórico</button><p class="muted small">Ao mudar o nome de um atleta, o nome novo já vale em todo o histórico. Este botão confere tudo e corrige nomes antigos que ficaram de antes (mostra o que vai mudar antes de gravar).</p>' : ''}`;
 }
 
 function cloudSection() {

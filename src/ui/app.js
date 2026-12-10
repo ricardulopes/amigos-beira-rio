@@ -12,7 +12,7 @@ import {
   shareText, validatePinFormat, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary,
   rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
-  PAYMENT_METHODS, starsChanges,
+  PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
 } from '../domain/index.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
 import { initCloud, login, logout, changePin, unlockStars, changeStarsPin, pullAll, flush, cloud } from '../cloud/sync.js';
@@ -211,19 +211,53 @@ function callSelect(st, fn) {
 /** Grava o jogador validado (já liberado pela senha master, se o nível mudou). */
 function commitPlayer(m, p) {
   const existing = app.db.players.find((x) => x.id === p.id);
+  const oldName = existing?.name;
   if (existing) Object.assign(existing, p);
   else app.db.players.push(p);
   if (m.select) {
     const st = setupState();
     callSelect(st, () => selectForCall(app.db.players, st.selected, p.id)); // RN-150: lotado = cadastra sem marcar
   }
+  const renamed = existing && oldName !== p.name ? propagateNames() : null; // RN-154: nome novo em todo o histórico
   save();
   app.ui.modal = null;
   if (m.late) {
     exec('Atrasado', (s) => addLatePlayer(s, snapshotPlayer(p)));
     return;
   }
-  toast(existing ? 'Cadastro atualizado. Peladas anteriores preservam os dados originais.' : `${p.name} cadastrado.`, 'ok');
+  const where = renamed?.sessions.length ? ` O nome novo já aparece em ${renamed.sessions.length} pelada(s) do histórico.` : '';
+  toast(existing ? `Cadastro atualizado.${where} Estrelas e posições das peladas anteriores continuam as do dia.` : `${p.name} cadastrado.`, 'ok', where ? 5000 : 3000);
+}
+
+/**
+ * RN-154: aplica o nome atual do cadastro a todo o histórico (peladas, inclusive encerradas, e financeiro), ligando
+ * pelo ID do atleta. Só altera `app.db`; quem chama grava com save(), que envia as peladas mudadas para a nuvem.
+ */
+function propagateNames() {
+  const r = reconcileNames({ players: app.db.players, sessions: app.db.sessions, finance: app.db.settings?.finance || null });
+  if (r.changed) {
+    app.db.sessions = r.sessions;
+    if (r.report.finance.fields) app.db.settings = { ...app.db.settings, finance: r.finance };
+  }
+  return r.report;
+}
+
+/** Relatório da conferência de nomes (janela de Ajustes), com tudo o que mudaria e o que não dá para mudar. */
+function namesReportHtml(rep) {
+  const when = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '');
+  const items = (list) => `<ul class="warn-list">${list.join('')}</ul>`;
+  const parts = [`<p>${esc(namesReportSummary(rep))}</p>`];
+  if (rep.sessions.length) {
+    parts.push(`<p class="small"><b>Peladas:</b></p>${items(rep.sessions.map((s) => `<li>${esc(s.title)} (${when(s.date)}): ${s.fields} registro(s), ${s.texts} texto(s)</li>`))}`);
+  }
+  if (rep.skipped.length) {
+    parts.push(`<p class="small"><b>Textos mantidos (nome ambíguo):</b></p>${items(rep.skipped.map((x) => `<li>${esc(x.title)}: "${esc(x.from)}" → "${esc(x.to)}" — ${esc(x.reason)}</li>`))}`);
+  }
+  if (rep.unlinked.length) {
+    parts.push(`<p class="small"><b>Registros só com nome, sem ID (não alterados):</b></p>${items(rep.unlinked.map((x) => `<li>${esc(x.title)}: ${esc(x.name)}</li>`))}`);
+  }
+  parts.push('<p class="muted small">Presenças, jogos, estatísticas, pagamentos, aportes e cashback continuam no mesmo atleta (mesmo ID). Estrelas e posições das peladas antigas continuam as do dia.</p>');
+  return parts.join('');
 }
 
 /** Fecha a janela; a da senha master volta para a janela de onde veio. */
@@ -370,6 +404,24 @@ const actions = {
 
   // ---------- importação em lote (RN-103 a RN-107)
   'open-roster': () => withAdmin('roster-import', () => openModal('roster', { text: '', mode: 'merge', plan: null })),
+  // RN-154: confere o histórico inteiro e, com confirmação, troca nomes antigos pelo nome atual do cadastro.
+  'names-sync': () => withAdmin('player-edit', () => {
+    const preview = reconcileNames({ players: app.db.players, sessions: app.db.sessions, finance: app.db.settings?.finance || null });
+    if (!preview.changed) {
+      const extra = preview.report.unlinked.length ? ` ${preview.report.unlinked.length} registro(s) sem ID ficaram como estão.` : '';
+      return toast(`${namesReportSummary(preview.report)}${extra}`, 'ok', 5000);
+    }
+    openModal('confirm', {
+      title: 'Atualizar nomes no histórico',
+      html: namesReportHtml(preview.report),
+      okText: 'Atualizar histórico',
+      onOk: () => {
+        const rep = propagateNames();
+        if (save()) toast(`Histórico atualizado: ${namesReportSummary(rep)}`, 'ok', 7000);
+        app.ui.modal = null;
+      },
+    });
+  }),
   // Lista oficial do grupo, embutida no app (src/data/lista-oficial.js). Só preenche o campo:
   // o usuário ainda confere e aplica (RN-107).
   'roster-official': () => {
@@ -400,6 +452,7 @@ const actions = {
         withStars(app.db.players, after, () => {
           app.db.players = after;
           cleanSelection();
+          propagateNames(); // RN-154: renomeados pela lista aparecem com o nome novo no histórico
           save();
           app.ui.modal = null;
           toast(`Lista importada: ${rosterPlanSummary(plan)}.`, 'ok', 6000);
@@ -724,6 +777,7 @@ const actions = {
     if (!item) return toast('Nada para desfazer.');
     // Pagamentos do dia não são movimentação de jogo: desfazer um resultado não apaga pagamento.
     replaceSession(s.payments ? { ...item.state, payments: s.payments } : item.state);
+    propagateNames(); // RN-154: o estado desfeito pode ter um nome de antes de uma correção no cadastro
     save();
     app.ui.lastExplanation = null;
     toast(`Desfeito: ${item.label}.`, 'ok');
@@ -1225,6 +1279,7 @@ document.addEventListener('change', async (ev) => {
           danger: true,
           onOk: () => withStars(app.db.players, parsed.players, () => {
             app.db = store.importData(text, app.db);
+            propagateNames(); // RN-154
             save(); // envia para a nuvem
             app.ui.modal = null;
             toast('Backup importado.', 'ok');

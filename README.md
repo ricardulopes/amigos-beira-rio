@@ -95,6 +95,10 @@ dia (chamada, esteira, pagamentos, sorteio…), mas **só quem tem a senha maste
   "🔐 Senha master de estrelas" mostrando o que vai mudar (ex.: "Branco 2,5 → 3★"). Cancelar volta ao
   formulário sem gravar nada.
 - Editar nome, tipo ou posições e excluir jogador continuam só com o PIN mestre.
+- **Mudar o nome de um atleta** (desempate, padronização, apelido) troca o nome em **todo o histórico**: peladas antigas,
+  jogos, sorteios, movimentações, presenças, aportes e cashback, sempre no mesmo atleta (nada se perde nem duplica).
+  Estrelas e posições das peladas antigas continuam as do dia. Para conferir e corrigir nomes antigos que ficaram de
+  antes: **Ajustes → 🔁 Atualizar nomes no histórico** (admin): mostra o que vai mudar e só grava se você confirmar.
 - A senha é conferida **no servidor** a cada alteração (precisa de internet). Mesmo que alguém tente gravar
   direto, o banco recusa estrela nova ou alterada sem ela e o cadastro volta ao que está na nuvem.
 - **Definir pela primeira vez** (SQL Editor, consulta separada; não salve a senha em arquivo):

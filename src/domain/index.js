@@ -21,6 +21,7 @@
 //   admin       permissões: visitante só lê × PIN mestre para qualquer alteração × senha master de estrelas (RN-149), formato do PIN
 //   roster      importação da base de atletas em lote (lista em texto)
 //   finance     presenças, pagamentos do dia, cashback, aportes, rankings semestrais, Pix e reset de testes
+//   names       nome atual do cadastro propagado a todo o histórico pelo ID do atleta (RN-154)
 
 export * from './constants.js';
 export { isValidStars, sumStars, mean, median, range, formatStars, starsText } from './stars.js';
@@ -62,3 +63,4 @@ export {
   isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, resetWord,
   CALL_PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf,
 } from './finance.js';
+export { reconcileNames, namesReportSummary } from './names.js';

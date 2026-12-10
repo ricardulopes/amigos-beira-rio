@@ -68,6 +68,7 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   admin.js       permissões: visitante só lê × PIN mestre para qualquer alteração × senha master de estrelas
                  (RN-149: `assertPlayersWrite`, `starsChanges`; nível novo/alterado só com ela), formato do PIN
   roster.js      importação da base em lote: leitura da lista, plano (criar/atualizar/excluir), aplicação
+  names.js       nome atual do cadastro aplicado a todo o histórico pelo ID do atleta, com relatório (RN-154)
   finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix (modo teste encerrado, RN-153)
                  (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, tabela de cashback (RN-153), reset (RN-118 a RN-128);
                  proteções: ranking guardado, reabrir ciclo, acerto da festa, zerar seguro (RN-129 a RN-132)
@@ -103,7 +104,10 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 3. **A UI aplica comandos só via `exec(label, fn)`** em `app.js`: ele empilha o estado anterior no
    desfazer, substitui a sessão, salva e mostra mensagem/avisos. Não grave sessão por outro caminho.
 4. **Histórico é imutável**: dados de jogador dentro de uma pelada vêm de `session.snapshot`, nunca do
-   cadastro atual. Registros de jogos guardam escalações completas (`teamSnapshot`).
+   cadastro atual. Registros de jogos guardam escalações completas (`teamSnapshot`). Exceção: o **nome** (RN-154) —
+   ao mudar no cadastro, `reconcileNames` (`src/domain/names.js`) o aplica a todo o histórico pelo ID; na UI use
+   `propagateNames()` de `app.js` antes do `save()`. Todo registro novo que guarde nome de atleta deve guardar também o
+   `pid` (sem ID o nome não é propagado). Estrelas, tipo e posições do snapshot nunca mudam.
 5. **Toda movimentação gera entrada em `session.log`** (via `addLog`) com texto em pt-BR legível.
 6. Analisar antes de mover: decisões de resultado usam o estado **antes** da movimentação (`analyzeResult`).
 
@@ -169,7 +173,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 242 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 249 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

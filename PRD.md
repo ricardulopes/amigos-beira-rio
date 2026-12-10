@@ -52,8 +52,9 @@ cadastro dos jogadores até o encerramento da sequência de jogos:
   com o mesmo nome, ignorando maiúsculas/minúsculas e acentos ("João" = "joao").
 - **RN-06** Operações: adicionar, editar (todos os campos, incluindo trocar o tipo), excluir, pesquisar
   por nome (ignora acentos), filtrar por posição, por estrelas e por tipo (goleiros).
-- **RN-07** Editar ou excluir um jogador **nunca** altera peladas já registradas: cada pelada guarda um
-  *snapshot* (nome, estrelas, tipo, posições) de cada participante no momento em que ele entrou.
+- **RN-07** Editar ou excluir um jogador **nunca** altera estrelas, tipo e posições das peladas já registradas: cada
+  pelada guarda um *snapshot* (nome, estrelas, tipo, posições) de cada participante no momento em que ele entrou.
+  *Exceção (RN-154, 2026-12-10):* o **nome** novo do cadastro é aplicado a todo o histórico do mesmo atleta (ID).
 
 ### 2.1 Importação da base em lote (`src/domain/roster.js`)
 
@@ -823,6 +824,29 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
   (e) Tocar num atleta abre o detalhe individual (o antigo extrato: peladas do ciclo, lançamentos, aportes, quanto
   falta para a festa, acertos), com o botão **← Tabela** para voltar. A aba sempre abre na tabela: a escolha "meu
   nome" lembrada no aparelho deixou de existir (substitui essa parte da RN-124).
+- **RN-154 — Nome do atleta vale em todo o histórico** *(pedido do dono em 2026-12-10; altera a RN-07 só quanto ao
+  nome)*. O atleta é identificado pelo **ID**; o nome é rótulo. (a) Ao mudar o nome no cadastro (desempate de nomes
+  iguais, padronização, apelido), o nome novo passa a valer em todo lugar onde aquele ID aparece: snapshot das peladas
+  (inclusive encerradas e a em andamento), escalações de cada jogo, sorteios, retiradas, registros do log com ID,
+  aportes, acertos da festa e ranking guardado de ciclo encerrado. Presenças, jogos, estatísticas, pagamentos e
+  cashback continuam no mesmo atleta, sem criar outro. (b) **Estrelas, tipo e posições** das peladas antigas
+  continuam os do dia (o histórico técnico segue imutável). (c) Textos prontos do histórico (log de movimentações,
+  explicações e movimentos dos jogos) não têm ID: o nome antigo é trocado só como **nome inteiro** e só quando não é
+  ambíguo; se o nome antigo era de mais de um atleta da pelada ou aparece dentro do nome de outro atleta dela (ex.: "Zé"
+  e "Zé Grande"), o texto fica como estava e o caso aparece no relatório. Títulos e observações digitados pelos
+  admins não são alterados. Atleta excluído do cadastro fica com o último nome conhecido. (d) Propagação automática ao
+  salvar o cadastro, ao importar lista de atletas ou backup e ao desfazer um lance; as peladas alteradas sobem para a
+  nuvem pelo caminho normal (`save()` → fila → `admin_save_pelada`, com controle de versão; aportes/acertos pela
+  mescla das configurações, RN-133). (e) **Reconciliação retroativa:** Ajustes → "🔁 Atualizar nomes no histórico"
+  (PIN mestre) confere todo o histórico, mostra o relatório (quem, quais peladas, quantos registros e textos, textos
+  mantidos por ambiguidade, registros sem ID) e só grava depois da confirmação. Rodar de novo não muda nada.
+  Regras em `src/domain/names.js` (`reconcileNames`, `namesReportSummary`).
+  *Auditoria em 2026-12-10 (cópia local sincronizada da nuvem, 4 peladas, 86 atletas):* todos os registros com nome
+  têm ID (nenhum registro só com texto). Só a pelada de 29/11/2026 tinha nomes antigos: "Jarbas (Goleiro)" →
+  "Jarbas (Gol)", "JP (Goleiro)" → "JP (Gol)" e "Marcos gol" → "Marcos (Gol)" — 25 registros ligados por ID (snapshot,
+  escalações dos jogos, sorteio) e 26 trechos de texto (log e jogos), nenhum ambíguo; financeiro sem nomes antigos;
+  89 presenças antes e depois. Ficam como cadastros separados, por serem de tipo diferente (linha × goleiro), os pares
+  Fonti/Fonti (Gol), JP/JP (Gol), Marcos/Marcos (Gol), Pedro/Pedro (Gol) e Wender/Wender gol — nada foi unificado.
 
 ---
 
@@ -860,7 +884,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 242 testes)
+## 18. Testes automatizados (cobertura atual: 249 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -878,6 +902,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
 | `tests/caixa.test.js` | Aba Cashback (RN-153): sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
+| `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido
