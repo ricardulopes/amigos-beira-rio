@@ -78,7 +78,7 @@ function regulationBlock() {
     ${CHAMP_REGULATION.map((s) => `<h4>${esc(s.title)}</h4><ul>${s.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}
     <h4>Critérios de desempate (fase de grupos)</h4>
     <ol>${TIEBREAK_CRITERIA.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-    <p class="muted small">Pontos vêm primeiro (vitória ${CHAMP_RULES.points.win}, empate ${CHAMP_RULES.points.draw}, derrota ${CHAMP_RULES.points.loss}). Confronto direto entre 3 ou mais equipes: contam só os pontos dos jogos entre elas. Sorteio: feito no app ou no campo e registrado aqui.</p>
+    <p class="muted small">Pontos vêm primeiro (vitória ${CHAMP_RULES.points.win}, empate ${CHAMP_RULES.points.draw}, derrota ${CHAMP_RULES.points.loss}). Confronto direto só vale entre 2 equipes (o jogo entre elas); 3 ou mais empatadas em tudo vão direto para o sorteio. Sorteio: feito no app ou no campo e registrado aqui.</p>
   </section>`;
 }
 

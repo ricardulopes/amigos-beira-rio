@@ -102,14 +102,24 @@ suite('Campeonato — critérios de desempate na ordem (RN-162)', () => {
     assert.ok(standings(c).notes.some((n) => n.criterion === 'confronto direto'));
   });
 
-  test('Confronto direto entre 3 equipes: pontos só nos jogos entre elas', () => {
+  test('3 equipes empatadas em tudo: sem confronto direto, vão direto para o sorteio', () => {
+    // t1 venceu t2 e empatou com t3; t2 venceu t3 — mesmo assim não há mini-tabela: é sorteio (decisão do dono).
     const c = withScores(BY_H2H3);
-    assert.deepEqual(order(c), ['t4', 't1', 't2', 't3']);
     const st = standings(c);
     assert.ok(st.rows.every((r) => r.points === 4 && r.gd === 0));
+    assert.equal(st.rows[0].tid, 't4', 't4 à frente por gols pró');
     assert.ok(st.notes.some((n) => n.criterion === 'gols pró'));
-    assert.ok(st.notes.some((n) => n.criterion === 'confronto direto' && n.teams.length === 3));
-    assert.ok(st.resolved);
+    assert.ok(!st.notes.some((n) => n.criterion === 'confronto direto'));
+    assert.deepEqual(st.pendingDraws.map(tieKey), ['t1|t2|t3']);
+    assert.equal(st.resolved, false);
+    const drawn = setTieDraw(c, ['t3', 't2', 't1']).state;
+    assert.deepEqual(order(drawn), ['t4', 't3', 't2', 't1']);
+  });
+
+  test('Com 2 equipes empatadas em tudo, o confronto direto continua valendo', () => {
+    const c = withScores(BY_H2H); // t1 e t2 iguais em tudo: decide o jogo entre elas
+    assert.deepEqual(order(c).slice(0, 2), ['t2', 't1']);
+    assert.ok(standings(c).notes.some((n) => n.criterion === 'confronto direto' && n.teams.length === 2));
   });
 
   test('Empate total: sorteio pendente, classificação não resolvida e semifinais bloqueadas', () => {

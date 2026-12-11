@@ -415,7 +415,7 @@ function headToHeadPoints(c, tids) {
 
 /**
  * Ordena equipes empatadas em pontos pelos critérios, nesta ordem (RN-162): vitórias, saldo, gols pró,
- * confronto direto (entre 3 ou mais: pontos só nos jogos entre elas, reaplicado a quem continuar empatado)
+ * confronto direto (só quando sobram 2 equipes; 3 ou mais empatadas em tudo vão direto para o sorteio)
  * e sorteio registrado. Devolve blocos: bloco com mais de uma equipe = empate ainda sem decisão.
  */
 function orderTied(c, st, tids, notes, pending, step = 0) {
@@ -432,13 +432,19 @@ function orderTied(c, st, tids, notes, pending, step = 0) {
   return headToHead(c, tids, notes, pending);
 }
 
+/**
+ * Confronto direto só entre 2 equipes (o jogo entre elas). Com 3 ou mais empatadas em tudo, vai direto para o
+ * sorteio (decisão do dono, 2026-12-11: mais simples de explicar numa pelada).
+ */
 function headToHead(c, tids, notes, pending) {
   if (tids.length === 1) return [tids];
-  const pts = headToHeadPoints(c, tids);
-  const groups = groupDesc(tids, (t) => pts[t]);
-  if (groups.length > 1) {
-    notes.push({ teams: tids, criterion: 'confronto direto' });
-    return groups.flatMap((g) => headToHead(c, g, notes, pending));
+  if (tids.length === 2) {
+    const pts = headToHeadPoints(c, tids);
+    const groups = groupDesc(tids, (t) => pts[t]);
+    if (groups.length > 1) {
+      notes.push({ teams: tids, criterion: 'confronto direto' });
+      return groups;
+    }
   }
   const lots = c.tieBreak?.[tieKey(tids)];
   if (lots && Array.isArray(lots.order) && lots.order.length === tids.length && tids.every((t) => lots.order.includes(t))) {
