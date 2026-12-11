@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 334 testes)
+## 18. Testes automatizados (cobertura atual: 338 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1083,3 +1083,12 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   passaram a dizer "Time(s)" (subaba **👥 Times**). (b) A **tabela de classificação** e os **jogos** mostram, sob o nome
   do time, o **👑 cabeça de chave** (`teamSeedName`). (c) Nomes de times **nunca são cortados com "…"**: quebram linha
   (tabela, jogos e pênaltis), com colunas e espaçamentos ajustados para caber em até 2 linhas sem rolagem horizontal.
+- **RN-172 — "Time N" fixo + nome do time em campo próprio, 3 linhas e colunas alinhadas** *(pedido do dono em
+  2026-12-11; substitui a RN-171 (a))*. (a) **Time 1 a Time 4 é fixo** (pela posição t1..t4) e não se edita. O **nome do
+  time**, escolhido pelo cabeça de chave, fica num **campo próprio** (`nick`, opcional, até 24 caracteres, sem repetir),
+  sem digitar parênteses. O nome completo "Time 4 (Acquaforte F.C.)" continua guardado em `name` (backup, mensagens).
+  Times salvos antes (nome "Time 4 (Acquaforte F.C.)", "Equipe 2"…) são lidos sem perder nada (`nickFromName`). No texto
+  colado, a 1ª linha "Time 4 (X)" vira o nome X. (b) Na **tabela** e nos **jogos**, cada time aparece em até 3 linhas:
+  **Time N** · **nome do time** · **👑 cabeça de chave**, sem reticências e sem quebrar palavras no meio (nome com mais de
+  ~16 caracteres pode ocupar 2 linhas na coluna estreita da tabela, quebrando entre palavras). (c) Colunas **P, J, V, E,
+  D, GP, GC, SG** com a mesma largura, centralizadas, e o SG com margem até a borda direita em 360 px.

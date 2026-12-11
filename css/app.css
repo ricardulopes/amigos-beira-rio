@@ -649,13 +649,15 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .reg li { margin: 2px 0; }
 .tbl-wrap { max-width: 100%; overflow-x: auto; }
 .tbl.std { font-size: 12.5px; table-layout: fixed; }
-.tbl.std th:nth-child(n+3), .tbl.std td:nth-child(n+3) { font-size: 12px; }
-.tbl.std th, .tbl.std td { padding: 7px 2px; }
-.tbl.std th:nth-child(1) { width: 28px; }
-.tbl.std th:nth-child(n+3) { width: 21px; }
-.tbl.std th:nth-child(3) { width: 23px; }
-.tbl.std th:last-child { width: 27px; }
-.tbl.std td.tn { font-weight: 700; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.tbl.std th:nth-child(n+3), .tbl.std td:nth-child(n+3) { font-size: 12px; text-align: center; }
+.tbl.std th, .tbl.std td { padding: 7px 1px; vertical-align: middle; }
+.tbl.std th:first-child, .tbl.std td:first-child { text-align: center; }
+.tbl.std th:last-child, .tbl.std td:last-child { padding-right: 7px; }
+.tbl.std th:nth-child(1) { width: 26px; }
+.tbl.std th:nth-child(n+3) { width: 23px; }
+
+.tbl.std th:last-child { width: 31px; }
+.tbl.std td.tn { font-weight: 700; white-space: normal; overflow-wrap: break-word; word-break: normal; hyphens: none; line-height: 1.25; padding-left: 4px; }
 .tbl.std tr.q td { background: color-mix(in srgb, var(--abr-yellow) 16%, var(--surface)); }
 .champ-notes { margin: 4px 0 10px; padding-left: 18px; color: var(--muted); }
 .matches .mround { padding: 6px 12px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); }
@@ -665,14 +667,14 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .match.tap:active { background: var(--surface-2); }
 .mtag { font-size: 12px; font-weight: 800; color: var(--brand-fg); margin-bottom: 2px; }
 .mline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; min-height: 36px; }
-.mline .h, .mline .a { font-weight: 700; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; min-width: 0; }
+.mline .h, .mline .a { font-weight: 700; white-space: normal; overflow-wrap: break-word; word-break: normal; hyphens: none; line-height: 1.25; min-width: 0; }
 .mline .h { text-align: right; }
 .mline .score { min-width: 48px; text-align: center; font-size: 17px; background: var(--surface-2); border-radius: 10px; padding: 4px 6px; white-space: nowrap; }
 .mline .score i { font-style: normal; font-size: 13px; color: var(--muted); margin: 0 2px; }
 .mnote { margin: 4px 0 0; text-align: center; }
 .pens h3 small { font-weight: 600; }
 .pen-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.pen-row .pn { font-weight: 700; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.pen-row .pn { font-weight: 700; white-space: normal; overflow-wrap: break-word; word-break: normal; line-height: 1.25; }
 .pen-row b { font-size: 20px; text-align: right; }
 .kicks { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 190px; }
 .kick { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-weight: 800; font-size: 13px; }
@@ -714,8 +716,12 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .first-slots b { overflow-wrap: anywhere; text-align: right; }
 .match.wait .mline .h, .match.wait .mline .a { font-weight: 600; color: var(--muted); font-size: 13px; white-space: normal; }
 /* nome do time + cabeça de chave, sem reticências (quebra em até 2 linhas) */
-.ctname { display: block; }
-.seedn { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
+.tnum { display: block; font-weight: 800; }
+.tnick { display: block; font-weight: 700; color: var(--brand-fg); overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.seedn { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.25; overflow-wrap: break-word; }
 .tbl.std th:nth-child(2) { white-space: normal; line-height: 1.2; }
-.mline .ctname { font-size: 13.5px; }
+.mline .tnum { font-size: 15px; }
+.mline .tnick { font-size: 13px; }
+.team-c h3 .tnick { font-size: 14px; margin-top: 2px; }
+.team-num { font-size: 18px; font-weight: 800; padding: 6px 0; }
 

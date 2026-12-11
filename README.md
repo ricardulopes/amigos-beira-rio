@@ -167,9 +167,9 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
 
 - **📋 Regulamento** fixo, com a **⚡ Consulta rápida do jogo**: 2 tempos de 10 min sem intervalo, 2 amarelos =
   vermelho (equipe com 1 a menos, sem suspensão), 6ª falta no tempo = tiro livre direto, pontos e desempates.
-- **👥 Times**: começam como **Time 1 a Time 4**; para dar um nome, use o mesmo campo com parênteses
-  (ex.: `Time 4 (Acquaforça)`, até 30 caracteres). A tabela e os jogos mostram o 👑 cabeça de chave embaixo do nome,
-  e nenhum nome é cortado com "…" (quebra em até 2 linhas).
+- **👥 Times**: **Time 1 a Time 4** são fixos. Em **✏️ Editar**, o campo **Nome do time** guarda o nome escolhido
+  pelo cabeça de chave (ex.: `Acquaforte F.C.`, até 24 caracteres, sem parênteses). Na tabela e nos jogos, cada time
+  aparece em até 3 linhas: **Time N**, o nome do time e o 👑 cabeça de chave, sem cortes com "…".
 - Cada time tem cabeça de chave, goleiro titular e elenco. Em **✏️ Editar**, cada campo busca no
   cadastro enquanto você digita: cabeça de chave entre todos (linha e goleiros), goleiro só entre goleiros e elenco só
   entre os de linha (toque em "＋ Nome" para ir adicionando; ✕ tira). Nome fora do cadastro também é aceito. Ou use

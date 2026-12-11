@@ -8,7 +8,7 @@ import { cloud } from '../cloud/sync.js';
 import {
   CHAMP_RULES, CHAMP_QUICK, CHAMP_REGULATION, TIEBREAK_CRITERIA, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
   goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef, teamLineup,
-  bracketPlan, bracketWaiting, BRACKET_LABELS, teamSeedName,
+  bracketPlan, bracketWaiting, BRACKET_LABELS, teamParts,
 } from '../domain/index.js';
 
 /** Campeonato aberto na tela: o escolhido neste aparelho ou o mais recente. */
@@ -90,12 +90,12 @@ function rulesTab() {
 // ------------------------------------------------------------------ tabela (fase de grupos)
 
 /**
- * Nome do time e, embaixo, o cabeça de chave (a galera reconhece pelo número, pelo nome entre parênteses ou pelo
- * cabeça de chave). Nada é cortado com reticências: o texto quebra em até 2 linhas (CSS .ctname/.seedn).
+ * Identificação do time em até 3 linhas (RN-172): "Time N" (fixo), o nome do time escolhido pelo cabeça de chave e o
+ * 👑 cabeça de chave. Nada é cortado com reticências e as palavras não quebram no meio (CSS .tnum/.tnick/.seedn).
  */
 function teamCell(c, tid) {
-  const seed = teamSeedName(c, tid);
-  return `<span class="ctname">${esc(teamName(c, tid))}</span>${seed ? `<small class="seedn">👑 ${esc(seed)}</small>` : ''}`;
+  const p = teamParts(c, tid);
+  return `<span class="tnum">${esc(p.label)}</span>${p.nick ? `<span class="tnick">${esc(p.nick)}</span>` : ''}${p.seed ? `<small class="seedn">👑 ${esc(p.seed)}</small>` : ''}`;
 }
 
 function scoreText(h, a) {
@@ -152,7 +152,7 @@ function tableTab(c, admin) {
   return `${quickCard(false)}
     <h3 class="section-title">Classificação <small>· ${st.playedCount}/${c.group.length} jogos</small></h3>
     <div class="tbl-wrap"><table class="tbl std">
-      <thead><tr><th class="num">#</th><th>Time · 👑 cabeça de chave</th><th class="num">P</th><th class="num">J</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">GP</th><th class="num">GC</th><th class="num">SG</th></tr></thead>
+      <thead><tr><th class="num">#</th><th>Time</th><th class="num">P</th><th class="num">J</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">GP</th><th class="num">GC</th><th class="num">SG</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <p class="muted small">P pontos · J jogos · V/E/D vitórias, empates e derrotas · GP gols pró · GC gols contra · SG saldo. Os 2 primeiros em destaque; os 4 vão às semifinais (1º x 4º, 2º x 3º).</p>
     ${notes.length ? `<ul class="small champ-notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
@@ -257,7 +257,7 @@ function teamsTab(c, admin) {
     const where = lu.seedRole === 'gk' ? ' <span class="pill">no gol</span>' : lu.seedRole === 'line' ? ' <span class="pill">na linha</span>' : '';
     const crown = (p) => (t.seed && p === lu.line[0] && lu.seedRole === 'line' ? `👑 ${person(p)}` : person(p));
     return `<section class="card team-c">
-      <div class="team-h"><h3>${esc(teamName(c, t.id))} <small class="muted">· ${lu.total} atleta(s)</small></h3>${admin ? `<button class="btn small" data-act="cteam-edit" data-tid="${esc(t.id)}">✏️ Editar</button>` : ''}</div>
+      <div class="team-h"><h3>${esc(teamParts(c, t.id).label)} <small class="muted">· ${lu.total} atleta(s)</small>${teamParts(c, t.id).nick ? `<span class="tnick">${esc(teamParts(c, t.id).nick)}</span>` : ''}</h3>${admin ? `<button class="btn small" data-act="cteam-edit" data-tid="${esc(t.id)}">✏️ Editar</button>` : ''}</div>
       <p class="small">👑 Cabeça de chave: <b>${person(t.seed, 'não informado')}</b>${where}</p>
       <p class="small">🧤 Goleiro titular: <b>${lu.seedRole === 'gk' ? `👑 ${person(lu.goalkeeper)}` : person(lu.goalkeeper, 'não informado')}</b></p>
       <p class="small"><b>Linha (${lu.line.length}):</b> ${lu.line.length ? lu.line.map(crown).join(', ') : '<span class="muted">nenhum atleta de linha</span>'}</p>
@@ -320,15 +320,16 @@ export function championshipModal(m) {
   switch (m.type) {
     case 'champNew':
       return shell('Novo campeonato', `${err(m)}<label class="field"><span>Nome do campeonato</span><input id="m-ctitle" data-input="m:title" value="${esc(m.title || '')}" maxlength="60" autocomplete="off"></label>
-        <p class="muted small">Começa com 4 times em branco (Time 1 a 4; dá para pôr um nome entre parênteses, ex.: Time 4 (Acquaforça)) e as 6 partidas da fase de grupos. Os campeonatos anteriores continuam guardados.</p>`,
+        <p class="muted small">Começa com Time 1 a Time 4 (o número é fixo; o nome de cada time é escolhido depois, ex.: Acquaforte F.C.) e as 6 partidas da fase de grupos. Os campeonatos anteriores continuam guardados.</p>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="champ-create">Criar</button>');
     case 'champEdit':
       return shell('Campeonato', `${err(m)}<label class="field"><span>Nome do campeonato</span><input id="m-ctitle" data-input="m:title" value="${esc(m.title || '')}" maxlength="60" autocomplete="off"></label>
         <button class="btn danger-ghost wide" data-act="champ-del">🗑 Excluir este campeonato</button>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="champ-rename">Salvar nome</button>');
     case 'champTeam':
-      return shell(`Editar ${teamName(c, m.tid)}`, `${err(m)}
-        <label class="field"><span>Nome do time <small>(ex.: Time 4 (Acquaforça))</small></span><input id="m-tname" data-input="m:name" value="${esc(m.name || '')}" maxlength="${CHAMP_RULES.maxNameLength}" autocomplete="off"></label>
+      return shell(`Editar ${teamParts(c, m.tid).label}`, `${err(m)}
+        <div class="field"><span>Número</span><div class="team-num">${esc(teamParts(c, m.tid).label)} <small class="muted">fixo</small></div></div>
+        <label class="field"><span>Nome do time <small>(escolhido pelo cabeça de chave · opcional)</small></span><input id="m-tnick" data-input="m:nick" value="${esc(m.nick || '')}" maxlength="${CHAMP_RULES.maxNameLength}" placeholder="ex.: Acquaforte F.C." autocomplete="off" autocapitalize="words"></label>
         ${singlePicker(m, 'seed', '👑 Cabeça de chave <small>(linha ou goleiro)</small>', 'm-tseed')}
         ${singlePicker(m, 'goalkeeper', '🧤 Goleiro titular <small>(só goleiros)</small>', 'm-tgk')}
         ${rosterPicker(m)}

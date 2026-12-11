@@ -413,7 +413,8 @@ Johnin (g)`;
 
   test('Cola as 4 equipes: nome, cabeça de chave no topo do elenco, goleiro à parte, ligados ao cadastro', () => {
     const { teams, warnings } = parseTeamsText(TEXT, players);
-    assert.deepEqual(teams.map((t) => t.name), ['Time Azul', 'Time Amarelo', 'Equipe Verde', 'Time Branco']);
+    assert.deepEqual(teams.map((t) => t.nick), ['Time Azul', 'Time Amarelo', 'Equipe Verde', 'Time Branco']);
+    assert.deepEqual(teams.map((t) => t.name), ['Time 1 (Time Azul)', 'Time 2 (Time Amarelo)', 'Time 3 (Equipe Verde)', 'Time 4 (Time Branco)']);
     assert.deepEqual([teams[0].seed, teams[0].goalkeeper], [{ pid: 'p1', name: 'Danilo' }, { pid: 'p2', name: 'Jarbas' }]);
     assert.deepEqual(teams[0].roster.map((p) => p.name), ['Danilo', 'Igor', 'Fulano']);
     assert.equal(teams[0].roster[2].pid, null);
@@ -438,9 +439,9 @@ Johnin (g)`;
     c = setTeam(c, 't1', { name: 'Azul', seed: 'Danilo', goalkeeper: 'Jarbas', roster: 'Igor\nJúlio' }, players).state;
     assert.deepEqual(c.teams[0].roster.map((p) => p.pid), ['p1', 'p3', 'p4']);
     assert.throws(() => setTeam(c, 't2', { name: 'azul' }, players), /Já existe/);
-    assert.throws(() => setTeam(c, 't2', { name: ' ' }, players), /nome do time/);
+    assert.equal(setTeam(c, 't2', { name: ' ' }, players).state.teams[1].nick, '', 'nome do time é opcional (o Time N já identifica)');
     const res = setTeam(c, 't2', { name: 'Amarelo', seed: 'Igor' }, players);
-    assert.ok(res.warnings.some((w) => /Igor aparece em Azul e em Amarelo/.test(w)));
+    assert.ok(res.warnings.some((w) => /Igor aparece em Time 1 \(Azul\) e em Time 2 \(Amarelo\)/.test(w)));
   });
 
   test('Nome atualizado no cadastro vale também no campeonato (RN-154)', () => {
@@ -829,17 +830,18 @@ suite('Campeonato — "Time N", cabeça de chave junto ao time e nomes sem retic
   test('"Equipe N" salvo antes aparece como "Time N" (e o nome criativo é mantido)', async () => {
     const d = await import('../src/domain/index.js');
     const c = d.createChampionship();
+    c.teams.forEach((t) => delete t.nick); // salvo antes do campo próprio do nome do time
     c.teams[0].name = 'Equipe 1';
     c.teams[3].name = 'Equipe 4 (Acquaforça)';
     c.teams[2].name = 'Equipe Verde';
-    assert.deepEqual([d.teamName(c, 't1'), d.teamName(c, 't4'), d.teamName(c, 't3')], ['Time 1', 'Time 4 (Acquaforça)', 'Equipe Verde']);
+    assert.deepEqual([d.teamName(c, 't1'), d.teamName(c, 't4'), d.teamName(c, 't3')], ['Time 1', 'Time 4 (Acquaforça)', 'Time 3 (Equipe Verde)']);
     assert.ok(d.standings(c).rows.some((r) => r.name === 'Time 4 (Acquaforça)'));
-    assert.throws(() => d.setTeam(c, 't2', { name: 'time 1' }), /Já existe um time/);
+    assert.throws(() => d.setTeam(c, 't2', { nick: 'acquaforça' }), /Já existe um time/);
   });
 
   test('Tabela e jogos mostram o cabeça de chave junto ao time', async () => {
     const ui = await read('../src/ui/championship.js');
-    assert.ok(/function teamCell\(c, tid\)[\s\S]*?teamSeedName\(c, tid\)[\s\S]*?class="seedn">👑/.test(ui));
+    assert.ok(/function teamCell\(c, tid\)[\s\S]*?teamParts\(c, tid\)[\s\S]*?class="seedn">👑/.test(ui));
     assert.ok(/<td class="tn">\$\{teamCell\(c, r\.tid\)\}<\/td>/.test(ui), 'classificação');
     assert.ok(/<span class="h">\$\{teamCell\(c, home\)\}<\/span>[\s\S]*?<span class="a">\$\{teamCell\(c, away\)\}<\/span>/.test(ui), 'jogos');
     assert.ok(!/Equipe 1 a 4|'👥 Equipes'|<th>Equipe<\/th>/.test(ui), 'textos da aba usam "Time"');
@@ -851,8 +853,66 @@ suite('Campeonato — "Time N", cabeça de chave junto ao time e nomes sem retic
       const rule = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] || '';
       assert.ok(rule, `regra ${sel} não encontrada`);
       assert.ok(!/ellipsis|nowrap/.test(rule), `${sel} ainda corta o nome`);
-      assert.ok(/white-space: normal/.test(rule) && /overflow-wrap: anywhere/.test(rule), `${sel} deve quebrar linha`);
+      assert.ok(/white-space: normal/.test(rule) && /overflow-wrap: break-word/.test(rule), `${sel} deve quebrar linha sem cortar palavras`);
     }
-    assert.ok(/^\.seedn \{[^}]*overflow-wrap: anywhere/m.test(css));
+    assert.ok(/^\.seedn \{[^}]*overflow-wrap: break-word/m.test(css));
+  });
+});
+
+suite('Campeonato — "Time N" fixo, nome do time em campo próprio e 3 linhas (RN-172)', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+  const PL = [{ id: 'l1', name: 'Vandame', type: 'line' }];
+
+  test('"Time 1".."Time 4" é fixo pela posição; o nome do time vai no campo próprio, sem parênteses digitados', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = d.createChampionship();
+    assert.deepEqual(c.teams.map((t) => [d.teamLabel(t), t.nick]), [['Time 1', ''], ['Time 2', ''], ['Time 3', ''], ['Time 4', '']]);
+    c = d.setTeam(c, 't4', { nick: 'Acquaforte F.C.', seed: 'Vandame' }, PL).state;
+    assert.deepEqual(d.teamParts(c, 't4'), { label: 'Time 4', nick: 'Acquaforte F.C.', seed: 'Vandame' });
+    assert.equal(c.teams[3].name, 'Time 4 (Acquaforte F.C.)', 'nome completo também guardado (backup e mensagens)');
+    assert.equal(d.teamName(c, 't4'), 'Time 4 (Acquaforte F.C.)');
+    // o número não muda, mesmo se alguém digitar outro "Time N" no nome
+    c = d.setTeam(c, 't4', { nick: 'Time 9 (Imbatíveis)' }, PL).state;
+    assert.equal(d.teamParts(c, 't4').label, 'Time 4');
+    assert.throws(() => d.setTeam(c, 't1', { nick: 'x'.repeat(25) }), /máx\. 24/);
+  });
+
+  test('Nome antigo com parênteses vira nome do time sem perder nada', async () => {
+    const d = await import('../src/domain/index.js');
+    assert.equal(d.nickFromName('Time 4 (Acquaforte F.C.)'), 'Acquaforte F.C.');
+    assert.equal(d.nickFromName('Equipe 2'), '');
+    assert.equal(d.nickFromName('Equipe 3 (Furacão)'), 'Furacão');
+    assert.equal(d.nickFromName('Azul'), 'Azul');
+    const { teams } = d.parseTeamsText('Time 1 (Furacão)\nx\n\nTime 2\ny\n\nTime 3 (Os Craques)\nz\n\nTime 4\nw', PL);
+    assert.deepEqual(teams.map((t) => t.nick), ['Furacão', '', 'Os Craques', '']);
+    const again = d.applyTeamsText(d.createChampionship(), d.teamsText({ teams }), PL).state;
+    assert.deepEqual(again.teams.map((t) => t.nick), ['Furacão', '', 'Os Craques', '']);
+  });
+
+  test('Tela: identificação em 3 linhas (Time N, nome do time, cabeça de chave) na tabela e nos jogos', async () => {
+    const ui = await read('../src/ui/championship.js');
+    const cell = ui.match(/function teamCell\(c, tid\) \{([\s\S]*?)\n\}/)?.[1] || '';
+    const order = ['class="tnum"', 'class="tnick"', 'class="seedn"'].map((k) => cell.indexOf(k));
+    assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], 'Time N → nome do time → cabeça de chave');
+    assert.ok(/data-input="m:nick"/.test(ui), 'campo próprio para o nome do time na janela');
+    assert.ok(/class="team-num">\$\{esc\(teamParts\(c, m\.tid\)\.label\)\}/.test(ui), 'número fixo mostrado (não editável)');
+    const css = await read('../css/app.css');
+    for (const k of ['.tnum', '.tnick']) assert.ok(new RegExp(`^\\${k} \\{[^}]*display: block`, 'm').test(css), `${k} em linha própria`);
+    assert.ok(/^\.tnick \{[^}]*word-break: normal[^}]*hyphens: none/m.test(css), 'sem quebrar palavras no meio');
+  });
+
+  test('Tabela com todas as colunas P a SG, numéricas centralizadas e margem até a borda direita', async () => {
+    const ui = await read('../src/ui/championship.js');
+    const head = ui.match(/<table class="tbl std">\s*<thead><tr>([\s\S]*?)<\/tr><\/thead>/)?.[1] || '';
+    const cols = [...head.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    assert.deepEqual(cols, ['#', 'Time', 'P', 'J', 'V', 'E', 'D', 'GP', 'GC', 'SG']);
+    const css = await read('../css/app.css');
+    assert.ok(/^\.tbl\.std th:nth-child\(n\+3\), \.tbl\.std td:nth-child\(n\+3\) \{[^}]*text-align: center/m.test(css), 'P a SG centralizadas');
+    assert.ok(/^\.tbl\.std th:nth-child\(n\+3\) \{ width: 23px; \}/m.test(css), 'colunas numéricas com a mesma largura');
+    assert.ok(/^\.tbl\.std th:last-child, \.tbl\.std td:last-child \{ padding-right: 7px; \}/m.test(css), 'SG com margem até a borda');
   });
 });

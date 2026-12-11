@@ -18,7 +18,7 @@ export const CHAMP_RULES = {
   points: { win: 3, draw: 1, loss: 0 },
   initialPenalties: 3,
   maxGoals: 99,
-  maxNameLength: 30, // cabe em até 2 linhas na tabela e nos jogos (360 px), sem reticências
+  maxNameLength: 24, // nome do time (a 2ª linha, abaixo do "Time N" fixo), sem reticências
 };
 
 /** Critérios de desempate da fase de grupos, nesta ordem (RN-162). */
@@ -124,7 +124,7 @@ export function defaultChampionshipTitle(date = new Date()) {
   return `Campeonato ${d.getFullYear()}/${d.getMonth() < 6 ? 1 : 2}`;
 }
 
-const emptyTeam = (id, i) => ({ id, name: `Time ${i + 1}`, seed: null, goalkeeper: null, roster: [] });
+const emptyTeam = (id, i) => ({ id, name: `Time ${i + 1}`, nick: '', seed: null, goalkeeper: null, roster: [] });
 const emptyScore = () => ({ home: null, away: null, homeGoals: null, awayGoals: null });
 
 export function createChampionship({ title, id, now } = {}) {
@@ -181,9 +181,32 @@ export function renameChampionship(c, title) {
 // ------------------------------------------------------------------ equipes e elencos (RN-160)
 
 export const teamOf = (c, tid) => c.teams.find((t) => t.id === tid) || null;
-/** Nome exibido do time: "Equipe 3 (X)" salvo antes vira "Time 3 (X)" (padrão "Time N", nome criativo entre parênteses). */
-export const displayTeamName = (name) => String(name || '').replace(/^Equipe(\s+\d)/i, 'Time$1');
-export const teamName = (c, tid) => displayTeamName(teamOf(c, tid)?.name) || '—';
+/** "Time 1".."Time 4": fixo, pela posição do time (t1..t4); não é editável (RN-172). */
+export const teamLabel = (t) => `Time ${Number(String(t?.id || '').replace(/\D/g, '')) || '?'}`;
+
+/**
+ * Nome escolhido pelo cabeça de chave a partir de um nome antigo (antes do campo próprio): "Time 4 (Acquaforte F.C.)"
+ * → "Acquaforte F.C."; "Equipe 2" ou "Time 3" → "" (sem nome); qualquer outro texto é o próprio nome.
+ */
+export function nickFromName(name) {
+  const n = normalizeName(name);
+  const m = n.match(/^(?:time|equipe)\s*\d+\s*(?:\((.*)\))?$/i);
+  return m ? normalizeName(m[1] || '') : n;
+}
+
+/** Nome do time (campo próprio `nick`); times salvos antes do campo têm o nome tirado de `name`. */
+export const teamNick = (t) => (t && typeof t.nick === 'string' ? t.nick : nickFromName(t?.name));
+/** Nome completo para mensagens e listas: "Time 4 (Acquaforte F.C.)" ou só "Time 4". */
+const fullName = (t) => (teamNick(t) ? `${teamLabel(t)} (${teamNick(t)})` : teamLabel(t));
+export const teamName = (c, tid) => {
+  const t = teamOf(c, tid);
+  return t ? fullName(t) : '—';
+};
+/** As 3 linhas de identificação do time na tela: "Time N", nome do time e cabeça de chave (RN-172). */
+export function teamParts(c, tid) {
+  const t = teamOf(c, tid);
+  return { label: t ? teamLabel(t) : '—', nick: t ? teamNick(t) : '', seed: t?.seed?.name || '' };
+}
 /** Nome do cabeça de chave do time (para mostrar junto ao time na tabela e nos jogos), ou ''. */
 export const teamSeedName = (c, tid) => teamOf(c, tid)?.seed?.name || '';
 
@@ -227,11 +250,11 @@ export function parseNameList(text, players = []) {
   return out;
 }
 
-function checkTeamName(c, tid, name) {
-  const n = normalizeName(name);
-  if (!n) throw new RuleError('Informe o nome do time.');
+/** Nome do time (opcional; o "Time N" já identifica): até 24 caracteres e sem repetir o de outro time. */
+function checkTeamNick(c, tid, nick) {
+  const n = normalizeName(nick);
   if (n.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome do time muito longo (máx. ${CHAMP_RULES.maxNameLength} caracteres).`);
-  if (c.teams.some((t) => t.id !== tid && nameKey(displayTeamName(t.name)) === nameKey(n))) throw new RuleError(`Já existe um time chamado "${n}".`);
+  if (n && c.teams.some((t) => t.id !== tid && nameKey(teamNick(t)) === nameKey(n))) throw new RuleError(`Já existe um time chamado "${n}".`);
   return n;
 }
 
@@ -244,8 +267,8 @@ function duplicateWarnings(teams) {
     const unique = people.filter((p, i) => people.findIndex((q) => sameAthlete(p, q)) === i);
     for (const p of unique) {
       const other = seen.find((x) => sameAthlete(x.p, p) && x.tid !== t.id);
-      if (other) warn.push(`${p.name} aparece em ${other.name} e em ${displayTeamName(t.name)}.`);
-      else seen.push({ p, tid: t.id, name: displayTeamName(t.name) });
+      if (other) warn.push(`${p.name} aparece em ${other.name} e em ${fullName(t)}.`);
+      else seen.push({ p, tid: t.id, name: fullName(t) });
     }
   }
   return warn;
@@ -258,7 +281,9 @@ const isGoalkeeper = (ref, players = []) => !!ref?.pid && players.some((p) => p.
  * Monta a equipe. O cabeça de chave também joga (RN-160): se for goleiro no cadastro, ele É o goleiro titular; se for
  * de linha (ou avulso), entra no topo da linha do elenco. Nunca aparece duas vezes. `notes` recebe avisos.
  */
-function buildTeam(id, { name, seed, goalkeeper, roster }, players = [], notes = []) {
+function buildTeam(id, { nick, seed, goalkeeper, roster }, players = [], notes = []) {
+  const label = teamLabel({ id });
+  const name = nick ? `${label} (${nick})` : label; // nome completo guardado também (backup, versões antigas)
   const seedGk = isGoalkeeper(seed, players);
   if (seedGk && goalkeeper && !sameAthlete(goalkeeper, seed)) {
     notes.push(`${name}: ${seed.name} é cabeça de chave e goleiro, então fica no gol; ${goalkeeper.name} saiu do gol.`);
@@ -266,7 +291,7 @@ function buildTeam(id, { name, seed, goalkeeper, roster }, players = [], notes =
   const gk = seedGk ? seed : goalkeeper || null;
   let list = (roster || []).filter((p) => !sameAthlete(p, gk) && !sameAthlete(p, seed));
   if (seed && !seedGk) list = [seed, ...list];
-  return { id, name, seed: seed || null, goalkeeper: gk, roster: list };
+  return { id, name, nick: nick || '', seed: seed || null, goalkeeper: gk, roster: list };
 }
 
 /**
@@ -284,23 +309,24 @@ export function teamLineup(team, players = []) {
 }
 
 /**
- * Edita uma equipe. `data`: { name, seed, goalkeeper, roster } em texto (roster: um nome por linha ou vírgula).
+ * Edita um time. `data`: { nick, seed, goalkeeper, roster } em texto (roster: um nome por linha ou vírgula). O "Time N"
+ * é fixo; `nick` é o nome escolhido pelo cabeça de chave (opcional). Aceita `name` antigo ("Time 4 (X)" → nick "X").
  * Nomes do cadastro ficam ligados pelo ID (RN-154); os demais ficam só com o nome digitado.
  */
 export function setTeam(c, tid, data, players = []) {
   if (!teamOf(c, tid)) throw new RuleError('Time não encontrado.');
-  const name = checkTeamName(c, tid, data.name);
+  const nick = checkTeamNick(c, tid, data.nick !== undefined ? data.nick : nickFromName(data.name));
   return edit(c, (s) => {
     const i = s.teams.findIndex((t) => t.id === tid);
     const notes = [];
     s.teams[i] = buildTeam(tid, {
-      name,
+      nick,
       seed: athleteRef(data.seed, players),
       goalkeeper: athleteRef(data.goalkeeper, players),
       roster: parseNameList(data.roster, players),
     }, players, notes);
     const warnings = [...notes, ...duplicateWarnings(s.teams)];
-    return { message: `${name} atualizada.`, warnings };
+    return { message: `${fullName(s.teams[i])} atualizado.`, warnings };
   });
 }
 
@@ -350,21 +376,24 @@ export function parseTeamsText(text, players = []) {
   }
   const notes = [];
   const teams = blocks.map((b, i) => {
-    const name = normalizeName(b.title.includes(':') && TEAM_RE.test(b.title) ? b.title.replace(TEAM_RE, '') : b.title) || `Time ${i + 1}`;
+    // 1ª linha do bloco: "Time 4 (Acquaforte F.C.)", "Time 4", "Time: Azul" ou só o nome → nome do time (o "Time N" é fixo)
+    const nick = nickFromName(b.title.includes(':') && TEAM_RE.test(b.title) ? b.title.replace(TEAM_RE, '') : b.title);
     return buildTeam(TEAM_IDS[i], {
-      name,
+      nick,
       seed: athleteRef(b.seed, players),
       goalkeeper: athleteRef(b.goalkeeper, players),
       roster: parseNameList(b.rest.join('\n'), players),
     }, players, notes);
   });
-  const keys = teams.map((t) => nameKey(t.name));
+  const keys = teams.map((t) => nameKey(t.nick)).filter(Boolean);
   if (new Set(keys).size !== keys.length) throw new RuleError('Há times com o mesmo nome.');
-  for (const t of teams) if (t.name.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome do time "${t.name}" muito longo.`);
+  for (const t of teams) {
+    if (t.nick.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome do time "${t.nick}" muito longo (máx. ${CHAMP_RULES.maxNameLength} caracteres).`);
+  }
   const warnings = [...notes, ...duplicateWarnings(teams)];
   for (const t of teams) {
-    if (!t.seed) warnings.push(`${displayTeamName(t.name)}: cabeça de chave não informado.`);
-    if (!t.goalkeeper) warnings.push(`${displayTeamName(t.name)}: goleiro titular não informado.`);
+    if (!t.seed) warnings.push(`${fullName(t)}: cabeça de chave não informado.`);
+    if (!t.goalkeeper) warnings.push(`${fullName(t)}: goleiro titular não informado.`);
   }
   const unknown = teams.flatMap((t) => [t.seed, t.goalkeeper, ...t.roster]).filter((p) => p && !p.pid);
   const names = [...new Set(unknown.map((p) => p.name))];
@@ -384,7 +413,7 @@ export function applyTeamsText(c, text, players = []) {
 /** Texto das equipes no mesmo formato aceito por parseTeamsText (para editar e colar de volta). */
 export function teamsText(c) {
   return c.teams.map((t) => [
-    displayTeamName(t.name),
+    fullName(t),
     `Cabeça: ${t.seed?.name || ''}`,
     `Goleiro: ${t.goalkeeper?.name || ''}`,
     ...t.roster.filter((p) => !sameAthlete(p, t.seed)).map((p) => p.name),
@@ -946,7 +975,7 @@ export function goalkeeperRanking(c) {
   const rows = c.teams
     .filter((t) => acc[t.id].games > 0)
     .map((t) => ({
-      tid: t.id, team: displayTeamName(t.name), goalkeeper: t.goalkeeper, name: t.goalkeeper?.name || `Goleiro do ${displayTeamName(t.name)} (não informado)`,
+      tid: t.id, team: fullName(t), goalkeeper: t.goalkeeper, name: t.goalkeeper?.name || `Goleiro do ${fullName(t)} (não informado)`,
       conceded: acc[t.id].conceded, games: acc[t.id].games, average: Math.round((acc[t.id].conceded / acc[t.id].games) * 100) / 100,
     }))
     .sort((a, b) => a.conceded - b.conceded || b.games - a.games || a.name.localeCompare(b.name, 'pt-BR'));
@@ -1016,7 +1045,7 @@ export function scorerWarnings(c) {
   const out = [];
   for (const t of c.teams) {
     const launched = (c.scorers || []).filter((x) => x.tid === t.id).reduce((a, x) => a + x.goals, 0);
-    if (launched > scored[t.id]) out.push(`${displayTeamName(t.name)}: ${launched} gol(s) lançado(s) na artilharia, mas ${scored[t.id]} nos placares.`);
+    if (launched > scored[t.id]) out.push(`${fullName(t)}: ${launched} gol(s) lançado(s) na artilharia, mas ${scored[t.id]} nos placares.`);
   }
   return out;
 }
@@ -1049,7 +1078,7 @@ export function championshipAthletes(c) {
   const out = [];
   for (const t of c.teams) {
     for (const p of [t.goalkeeper, ...t.roster].filter(Boolean)) {
-      if (!out.some((x) => sameAthlete(x, p) && x.tid === t.id)) out.push({ ...p, tid: t.id, team: displayTeamName(t.name) });
+      if (!out.some((x) => sameAthlete(x, p) && x.tid === t.id)) out.push({ ...p, tid: t.id, team: fullName(t) });
     }
   }
   return out;

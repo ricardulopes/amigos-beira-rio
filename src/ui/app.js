@@ -15,7 +15,7 @@ import {
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
   createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
   setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
-  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound,
+  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick,
 } from '../domain/index.js';
 import { championshipView, currentChampionship } from './championship.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
@@ -480,7 +480,7 @@ const champActions = {
     const t = teamOf(currentChampionship(), d.tid);
     const isSeed = (p) => t.seed && (p.pid ? p.pid === t.seed.pid : p.name === t.seed.name);
     openModal('champTeam', {
-      tid: t.id, name: teamName(currentChampionship(), t.id), seed: t.seed?.name || '', goalkeeper: t.goalkeeper?.name || '',
+      tid: t.id, nick: teamNick(t), seed: t.seed?.name || '', goalkeeper: t.goalkeeper?.name || '',
       seedOk: !!t.seed?.pid, goalkeeperOk: !!t.goalkeeper?.pid, // já ligados ao cadastro: aparecem como escolhidos
       rosterList: t.roster.filter((p) => !isSeed(p)).map((p) => p.name), rq: '', error: '',
     });
