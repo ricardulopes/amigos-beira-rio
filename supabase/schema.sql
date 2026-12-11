@@ -485,7 +485,13 @@ grant execute on function public.admin_delete_campeonato(uuid, text)            
 -- ------------------------------------------------------------------------------------- lista oficial (79)
 
 -- Atletas da lista oficial (src/data/lista-oficial.js), revisada na auditoria de 2026-11-19.
--- Quem já existe (mesmo nome) não é alterado; nomes antigos (ex.: Wagner, Humberto) não voltam.
+-- SÓ NA PRIMEIRA INSTALAÇÃO (cadastro vazio). Com atletas já cadastrados, nada é inserido: em 2026-12-11, rodar este
+-- arquivo de novo recriou atletas que tinham sido renomeados no app (ex.: "Jarbas" → "Jarbas (Gol)", "Ari" → "Ary").
+do $$
+begin
+if exists (select 1 from public.players) then
+  return;
+end if;
 insert into public.players (name, stars, type, positions) values
   ('Alves', 2, 'line', '{D}'),
   ('Ari', 2.5, 'line', '{D,M}'),
@@ -567,3 +573,4 @@ insert into public.players (name, stars, type, positions) values
   ('Wender', 2.5, 'line', '{D,A}'),
   ('Wesley', 1.5, 'line', '{D}')
 on conflict (name) do nothing;
+end $$;

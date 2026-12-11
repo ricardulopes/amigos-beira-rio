@@ -609,3 +609,13 @@ suite('Campeonato — escolher atletas do cadastro na equipe (busca ao digitar)'
     assert.ok(/roster: m\.rosterList\.join\('\\n'\)/.test(app), 'salva a lista escolhida no formato de sempre');
   });
 });
+
+suite('schema.sql reexecutável sem recriar atletas', () => {
+  test('A lista oficial só entra com o cadastro vazio (rodar de novo não recria atletas renomeados)', async () => {
+    const url = new URL('../supabase/schema.sql', import.meta.url);
+    const sql = typeof document !== 'undefined' ? await (await fetch(url, { cache: 'no-store' })).text() : await (await import('node:fs/promises')).readFile(url, 'utf8');
+    const block = sql.match(/do \$\$\s*begin\s*if exists \(select 1 from public\.players\) then\s*return;\s*end if;\s*insert into public\.players \(name, stars, type, positions\) values[\s\S]*?on conflict \(name\) do nothing;\s*end \$\$;/);
+    assert.ok(block, 'inserção da lista oficial protegida por "cadastro vazio"');
+    assert.equal([...sql.matchAll(/insert into public\.players/g)].length, 1, 'nenhuma outra inserção de atletas no arquivo');
+  });
+});

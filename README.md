@@ -29,7 +29,7 @@ uma cópia para abrir sem sinal. **Ajustes → Exportar backup** continua dispon
 
 1. No painel do Supabase do projeto, abra **SQL Editor → New query**, cole o conteúdo de
    `supabase/schema.sql` e clique em **Run**. Isso cria as tabelas, as permissões (RLS), as funções
-   protegidas, liga o tempo real (Realtime) e carrega os 79 atletas da lista oficial.
+   protegidas, liga o tempo real (Realtime) e carrega os 79 atletas da lista oficial (só na primeira vez, com o cadastro vazio: rodar de novo não recria atletas).
 2. Numa consulta separada, defina o **PIN mestre** (4 a 8 números) — não salve o PIN em arquivo:
    `select public.set_master_pin('SEU_PIN');`
 3. Também numa consulta separada, defina a **senha master de estrelas** (4 a 8 números, diferente do PIN):
@@ -189,7 +189,7 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
   pelos cabeças de chave (com votos e observações).
 
 **Para o campeonato ir para a nuvem**, rode de novo o `supabase/schema.sql` no SQL Editor do Supabase (cria a tabela
-`campeonatos`; pode rodar sem medo, nada é apagado). Antes disso, o campeonato fica só no aparelho de quem lançou e a
+`campeonatos`; pode rodar sem medo: nada é apagado e nenhum atleta é recriado). Antes disso, o campeonato fica só no aparelho de quem lançou e a
 aba mostra um aviso.
 
 ## Importar lista de atletas

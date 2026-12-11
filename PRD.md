@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 314 testes)
+## 18. Testes automatizados (cobertura atual: 315 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -957,9 +957,14 @@ conferidos: fila sem sinal, conflito entre dois admins e Android real.
 
 ## 19. Pendências e itens futuros
 
-- **Campeonato (2026-12-11): rodar o `supabase/schema.sql` atualizado no SQL Editor do Supabase** para criar a tabela
-  `campeonatos`; até lá o campeonato fica só no aparelho de quem lança. A aba foi conferida no navegador (360 px, claro
-  e escuro, administrador e visitante), sem o Supabase real.
+- **Campeonato (2026-12-11):** o `supabase/schema.sql` foi rodado e a tabela `campeonatos` está no ar (conferido: leitura
+  pública, gravação só com PIN). **Incidente:** rodar o arquivo de novo recriou 6 atletas da lista oficial que tinham sido
+  renomeados no app (Ari → Ary; Fabio, Jarbas, João Marcos, Johnin e Paulão → "… (Gol)"), criados às 10:45 e sem uso em
+  pelada, chamada, caixa ou campeonato. Corrigido no arquivo: a lista oficial agora só entra com o cadastro vazio. Os 6
+  cadastros extras precisam ser apagados pelo dono (SQL de limpeza passado na conversa de 2026-12-11).
+- **Atleta híbrido (decisão do dono, 2026-12-11):** quem joga na linha e no gol tem dois cadastros separados (ex.:
+  "Wender" de linha e "Wender (Gol)" goleiro), porque o nível muda com a posição. Não é duplicidade; nas buscas do
+  campeonato o de linha aparece no elenco e o "(Gol)" na lista de goleiros.
 
 - **Não testado em um Android real** (só em emulação de tela no navegador).
 - Bloquear jogadores em equipes específicas antes de um novo sorteio (previsto no pedido original).
