@@ -655,10 +655,10 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .tbl.std th, .tbl.std td { padding: 7px 1px; vertical-align: middle; }
 .tbl.std th:first-child, .tbl.std td:first-child { text-align: center; }
 .tbl.std th:last-child, .tbl.std td:last-child { padding-right: 7px; }
-.tbl.std th:nth-child(1) { width: 26px; }
-.tbl.std th:nth-child(n+3) { width: 23px; }
+.tbl.std th:nth-child(1) { width: 24px; }
+.tbl.std th:nth-child(n+3) { width: 22px; }
 
-.tbl.std th:last-child { width: 31px; }
+.tbl.std th:last-child { width: 29px; }
 .tbl.std td.tn { font-weight: 700; white-space: normal; overflow-wrap: break-word; word-break: normal; hyphens: none; line-height: 1.25; padding-left: 4px; }
 .tbl.std tr.q td { background: color-mix(in srgb, var(--abr-yellow) 16%, var(--surface)); }
 .champ-notes { margin: 4px 0 10px; padding-left: 18px; color: var(--muted); }
@@ -718,10 +718,10 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .first-slots li:last-child { border-bottom: 0; }
 .first-slots b { overflow-wrap: anywhere; text-align: right; }
 .match.wait .mline .h, .match.wait .mline .a { font-weight: 600; color: var(--muted); font-size: 13px; white-space: normal; }
-/* nome do time + cabeça de chave, sem reticências (quebra em até 2 linhas) */
+/* identificação do time em 3 linhas (RN-172/RN-177): Time N · nome do time · 👑 cabeça de chave, cada uma inteira */
 .tnum { display: block; font-weight: 800; }
-.tnick { display: block; font-weight: 700; color: var(--brand-fg); overflow-wrap: break-word; word-break: normal; hyphens: none; }
-.seedn { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.25; overflow-wrap: break-word; }
+.tnick { display: block; font-weight: 700; color: var(--brand-fg); }
+.seedn { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.25; }
 .tbl.std th:nth-child(2) { white-space: normal; line-height: 1.2; }
 .mline .tnum { font-size: 15px; }
 .mline .tnick { font-size: 13px; }
@@ -752,3 +752,23 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 /* RN-175: nos jogos, nome do time e lances em UMA linha (sem quebrar e sem reduzir a fonte); cada lado do jogo contém o
    que passar da largura (desliza de lado dentro do próprio lado), então a tela nunca rola na horizontal */
 .mline .tnum, .mline .tnick, .mline .seedn, .mline .ev { white-space: nowrap; overflow-wrap: normal; }
+/* RN-177: em toda a aba Campeonato, nome de time nunca quebra no meio ("F.C." sozinho) nem vira "…". O que tem a classe
+   fit fica numa linha só e, se não couber, src/ui/fit.js diminui um pouco a fonte (mínimo 8,5 px); se nem assim couber,
+   desliza de lado dentro dele mesmo (a tela nunca rola na horizontal). .tin = nome do time dentro de frase/título. */
+.fit { white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none; max-width: 100%;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.fit::-webkit-scrollbar { display: none; }
+.tin { display: inline-block; vertical-align: bottom; }
+.chip .tin { vertical-align: middle; }
+.chips.wrap .chip { max-width: 100%; }
+.tbl.std td.tn, .sb-team, .pen-row .pn, .first-slots b, .ev-team .ev-tname { min-width: 0; overflow-wrap: normal; }
+.ev-team .ev-tname { display: block; }
+.team-c .team-h h3 { flex: 1; min-width: 0; }
+.podium .pill { max-width: 100%; }
+/* prêmios: largura fixa para o nome do time (fit) caber sem alargar a tabela */
+.tbl.aw { table-layout: fixed; }
+.tbl.aw th, .tbl.aw td { padding: 7px 4px; }
+.tbl.aw th:first-child { width: 34px; }
+.tbl.aw th.num:not(:first-child) { width: 46px; }
+.tbl.aw td:nth-child(2) { overflow-wrap: anywhere; }
+.tsub { display: block; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.25; }

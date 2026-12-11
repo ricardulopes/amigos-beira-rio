@@ -60,7 +60,7 @@ export function championshipView() {
 function podiumLine(c) {
   const f = finalMatch(c);
   if (!f.champion) return '';
-  return `<p class="podium"><span class="pill chall">🏆 Campeã: ${esc(teamName(c, f.champion))}</span> <span class="pill">🥈 Vice: ${esc(teamName(c, f.runnerUp))}</span>${f.decidedBy === 'pênaltis' ? ' <span class="muted small">(nos pênaltis)</span>' : ''}</p>`;
+  return `<p class="podium"><span class="pill chall fit">🏆 Campeã: ${esc(teamName(c, f.champion))}</span> <span class="pill fit">🥈 Vice: ${esc(teamName(c, f.runnerUp))}</span>${f.decidedBy === 'pênaltis' ? ' <span class="muted small">(nos pênaltis)</span>' : ''}</p>`;
 }
 
 // ------------------------------------------------------------------ regulamento
@@ -94,12 +94,33 @@ function rulesTab(c, admin) {
 // ------------------------------------------------------------------ tabela (fase de grupos)
 
 /**
- * Identificação do time em até 3 linhas (RN-172): "Time N" (fixo), o nome do time escolhido pelo cabeça de chave e o
- * 👑 cabeça de chave. Nada é cortado com reticências e as palavras não quebram no meio (CSS .tnum/.tnick/.seedn).
+ * Identificação do time em blocos (RN-172, RN-177): linha 1 "Time N", linha 2 o nome do time escolhido pelo cabeça de
+ * chave, linha 3 o 👑 cabeça de chave. Cada linha fica inteira em UMA linha: se não couber, a fonte diminui um pouco
+ * (classe `fit`, src/ui/fit.js). Nada é cortado com reticências nem quebra no meio (ex.: "F.C." sozinho).
  */
 function teamCell(c, tid) {
   const p = teamParts(c, tid);
-  return `<span class="tnum">${esc(p.label)}</span>${p.nick ? `<span class="tnick">${esc(p.nick)}</span>` : ''}${p.seed ? `<small class="seedn">👑 ${esc(p.seed)}</small>` : ''}`;
+  return `<span class="tnum fit">${esc(p.label)}</span>${p.nick ? `<span class="tnick fit">${esc(p.nick)}</span>` : ''}${p.seed ? `<small class="seedn fit">👑 ${esc(p.seed)}</small>` : ''}`;
+}
+
+/** Time embaixo do atleta nas tabelas de prêmios (RN-177): linha 1 "Time N", linha 2 o nome do time, cada uma inteira. */
+function teamSub(c, tid, fallback = '') {
+  if (!tid) return fallback ? `<span class="tsub fit">${esc(fallback)}</span>` : '';
+  const p = teamParts(c, tid);
+  return `<span class="tsub fit">${esc(p.label)}</span>${p.nick ? `<span class="tsub fit">${esc(p.nick)}</span>` : ''}`;
+}
+
+/** Nome do time dentro de frase ou título (RN-177): "Time 2 (Tudo Nosso Nada Deles F.C.)" inteiro, numa linha só. */
+function teamIn(c, tid) {
+  return `<span class="tin fit">${esc(teamName(c, tid))}</span>`;
+}
+
+/** Texto do domínio (notas, avisos) com os nomes de time protegidos como em teamIn: nunca quebram no meio. */
+function namesIn(c, text) {
+  const html = esc(text);
+  const names = c.teams.map((t) => esc(teamName(c, t.id))).sort((a, b) => b.length - a.length);
+  const re = new RegExp(names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  return html.replace(re, (n) => `<span class="tin fit">${n}</span>`);
 }
 
 /** Lances de um lado do jogo: gol a favor em verde "Autor (Assistência)", gol contra em vermelho "Autor (contra)". */
@@ -166,9 +187,9 @@ function tableTab(c, admin) {
       <thead><tr><th class="num">#</th><th>Time</th><th class="num">P</th><th class="num">J</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">GP</th><th class="num">GC</th><th class="num">SG</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <p class="muted small">P pontos · J jogos · V/E/D vitórias, empates e derrotas · GP gols pró · GC gols contra · SG saldo. Os 2 primeiros em destaque; os 4 vão às semifinais (1º x 4º, 2º x 3º).</p>
-    ${notes.length ? `<ul class="small champ-notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    ${notes.length ? `<ul class="small champ-notes">${notes.map((n) => `<li>${namesIn(c, n)}</li>`).join('')}</ul>` : ''}
     ${pending.map((g) => drawAlert(c, g, admin)).join('')}
-    ${draws.map(([key, d]) => `<p class="small">🎲 Sorteio ${d.method === 'app' ? 'feito no app' : 'registrado (feito no campo)'}: ${d.order.map((t, i) => `${i + 1}º ${esc(teamName(c, t))}`).join(', ')}.${admin ? ` <button class="btn small ghost" data-act="clots-clear" data-key="${esc(key)}">Apagar sorteio</button>` : ''}</p>`).join('')}
+    ${draws.map(([key, d]) => `<p class="small">🎲 Sorteio ${d.method === 'app' ? 'feito no app' : 'registrado (feito no campo)'}: ${d.order.map((t, i) => `${i + 1}º ${teamIn(c, t)}`).join(', ')}.${admin ? ` <button class="btn small ghost" data-act="clots-clear" data-key="${esc(key)}">Apagar sorteio</button>` : ''}</p>`).join('')}
     ${!st.complete && st.pendingDraws.length ? '<p class="muted small">Times ainda empatados em todos os critérios: se continuar assim ao fim da fase, o desempate é por sorteio.</p>' : ''}
     <h3 class="section-title">Fase de grupos <small>· turno único</small></h3>
     ${canDraw && !reorder ? '<button class="btn primary wide" data-act="cfirst">🎲 Definir a 1ª rodada (ordem do sorteio)</button>' : ''}
@@ -181,7 +202,7 @@ function tableTab(c, admin) {
 }
 
 function drawAlert(c, tids, admin) {
-  const names = tids.map((t) => esc(teamName(c, t))).join(', ');
+  const names = tids.map((t) => teamIn(c, t)).join(', ');
   return `<div class="alert warn small">Empate em todos os critérios entre ${names}: o desempate é por <b>sorteio</b> (critério 5).
     ${admin ? `<div class="row-btns"><button class="btn small primary" data-act="clots-draw" data-key="${esc(tieKey(tids))}">🎲 Sortear no app</button><button class="btn small" data-act="clots-manual" data-key="${esc(tieKey(tids))}">✍️ Registrar sorteio do campo</button></div>` : '<br>Aguardando o administrador registrar o sorteio.'}</div>`;
 }
@@ -197,21 +218,21 @@ function knockoutTab(c, admin) {
       <li class="match"><div class="mtag">Semifinal</div><div class="mline"><span class="h">2º colocado</span><b class="score"><span class="muted">x</span></b><span class="a">3º colocado</span></div></li>
       <li class="match"><div class="mtag">Final</div><div class="mline"><span class="h">Vencedor 1º x 4º</span><b class="score"><span class="muted">x</span></b><span class="a">Vencedor 2º x 3º</span></div></li></ul>`;
   }
-  const leader = esc(teamName(c, sf.leader));
+  const leader = teamIn(c, sf.leader);
   const choice = admin
     ? `<div class="seg" role="radiogroup" aria-label="Escolha do 1º colocado">${[1, 2].map((v) => `<button class="${sf.leaderSlot === v ? 'on' : ''}" data-act="clead" data-v="${sf.leaderSlot === v ? '' : v}" role="radio" aria-checked="${sf.leaderSlot === v}">Jogar a ${v}ª partida</button>`).join('')}</div>`
     : '';
   const choiceText = sf.leaderSlot ? `<b>${leader}</b> (1º colocado) escolheu jogar a <b>${sf.leaderSlot}ª partida</b>.` : `<b>${leader}</b> (1º colocado) escolhe se joga a 1ª ou a 2ª partida das semifinais.`;
   const semis = sf.matches.map((m, i) => {
     const tag = `${sf.leaderSlot ? `${m.order}ª partida · ` : `Semifinal ${i + 1} · `}${m.label}`;
-    const note = m.stale ? '<p class="alert warn small">A classificação mudou depois deste placar: lance o placar de novo.</p>' : m.played ? `<p class="small mnote">${esc(semifinalNote(c, m))}</p>` : `<p class="muted small mnote">Empate no tempo normal: avança ${esc(teamName(c, m.home))} (${m.homePos}º).</p>`;
+    const note = m.stale ? '<p class="alert warn small">A classificação mudou depois deste placar: lance o placar de novo.</p>' : m.played ? `<p class="small mnote">${namesIn(c, semifinalNote(c, m))}</p>` : `<p class="muted small mnote">Empate no tempo normal: avança ${teamIn(c, m.home)} (${m.homePos}º).</p>`;
     return matchRow(c, { ...m, tag: esc(tag) }, admin, note);
   }).join('');
   let finalHtml;
   if (!f.ready) finalHtml = `<li class="match"><div class="mtag">Final</div><div class="mline"><span class="h">Vencedor ${esc(sf.matches.find((m) => m.id === 'sf1').label)}</span><b class="score"><span class="muted">x</span></b><span class="a">Vencedor ${esc(sf.matches.find((m) => m.id === 'sf2').label)}</span></div><p class="muted small mnote">${esc(f.reason)}</p></li>`;
   else {
     const note = f.stale ? '<p class="alert warn small">As finalistas mudaram depois deste placar: lance o placar de novo.</p>'
-      : f.needsPenalties ? '' : f.champion ? `<p class="small mnote">🏆 ${esc(teamName(c, f.champion))} campeã no tempo normal.</p>` : '<p class="muted small mnote">Empate no tempo normal: pênaltis (3 cobranças cada, depois alternadas).</p>';
+      : f.needsPenalties ? '' : f.champion ? `<p class="small mnote">🏆 ${teamIn(c, f.champion)} campeã no tempo normal.</p>` : '<p class="muted small mnote">Empate no tempo normal: pênaltis (3 cobranças cada, depois alternadas).</p>';
     finalHtml = matchRow(c, { id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, events: f.events, tag: 'Final' }, admin, note);
   }
   return `${quickCard(c, false)}
@@ -226,7 +247,7 @@ function knockoutTab(c, admin) {
 
 function penaltiesCard(c, f, admin) {
   const p = f.penalties;
-  const name = (side) => esc(teamName(c, side === 'home' ? f.home : f.away));
+  const name = (side) => teamIn(c, side === 'home' ? f.home : f.away);
   const marks = (side) => {
     const ks = p.kicks.filter((k) => k.side === side);
     const slots = Math.max(CHAMP_RULES.initialPenalties, ks.length);
@@ -268,7 +289,7 @@ function teamsTab(c, admin) {
     const where = lu.seedRole === 'gk' ? ' <span class="pill">no gol</span>' : lu.seedRole === 'line' ? ' <span class="pill">na linha</span>' : '';
     const crown = (p) => (t.seed && p === lu.line[0] && lu.seedRole === 'line' ? `👑 ${person(p)}` : person(p));
     return `<section class="card team-c">
-      <div class="team-h"><h3>${esc(teamParts(c, t.id).label)} <small class="muted">· ${lu.total} atleta(s)</small>${teamParts(c, t.id).nick ? `<span class="tnick">${esc(teamParts(c, t.id).nick)}</span>` : ''}</h3>${admin ? `<button class="btn small" data-act="cteam-edit" data-tid="${esc(t.id)}">✏️ Editar</button>` : ''}</div>
+      <div class="team-h"><h3><span class="tnum">${esc(teamParts(c, t.id).label)} <small class="muted">· ${lu.total} atleta(s)</small></span>${teamParts(c, t.id).nick ? `<span class="tnick fit">${esc(teamParts(c, t.id).nick)}</span>` : ''}</h3>${admin ? `<button class="btn small" data-act="cteam-edit" data-tid="${esc(t.id)}">✏️ Editar</button>` : ''}</div>
       <p class="small">👑 Cabeça de chave: <b>${person(t.seed, 'não informado')}</b>${where}</p>
       <p class="small">🧤 Goleiro titular: <b>${lu.seedRole === 'gk' ? `👑 ${person(lu.goalkeeper)}` : person(lu.goalkeeper, 'não informado')}</b></p>
       <p class="small"><b>Linha (${lu.line.length}):</b> ${lu.line.length ? lu.line.map(crown).join(', ') : '<span class="muted">nenhum atleta de linha</span>'}</p>
@@ -283,10 +304,10 @@ function teamsTab(c, admin) {
 
 function awardsTab(c, admin) {
   const gk = goalkeeperRanking(c);
-  const gkRows = gk.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}<div class="muted small">${esc(r.team)}</div></td><td class="num"><b>${r.conceded}</b></td><td class="num">${r.games}</td><td class="num">${r.average.toFixed(2).replace('.', ',')}</td></tr>`).join('');
+  const gkRows = gk.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}${teamSub(c, r.tid, r.team)}</td><td class="num"><b>${r.conceded}</b></td><td class="num">${r.games}</td><td class="num">${r.average.toFixed(2).replace('.', ',')}</td></tr>`).join('');
   const sc = scorerRanking(c);
   // RN-173: artilharia e assistências saem dos lances lançados nos jogos (sem lançamento manual duplicado)
-  const athleteRows = (list, key) => list.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}<div class="muted small">${esc(r.team)}</div></td><td class="num"><b>${r[key]}</b></td></tr>`).join('');
+  const athleteRows = (list, key) => list.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}${teamSub(c, r.tid, r.team)}</td><td class="num"><b>${r[key]}</b></td></tr>`).join('');
   const scRows = athleteRows(sc, 'goals');
   const as = assistRanking(c);
   const top = honorableMention(c);
@@ -294,24 +315,24 @@ function awardsTab(c, admin) {
   const h = c.highlight;
   return `<section class="card">
       <h3>🧤 Goleiro menos vazado <small class="muted">· automático</small></h3>
-      ${gk.length ? `<table class="tbl"><thead><tr><th class="num">#</th><th>Goleiro</th><th class="num">GS</th><th class="num">J</th><th class="num">Média</th></tr></thead><tbody>${gkRows}</tbody></table>` : '<p class="muted small">Aparece quando houver placares lançados.</p>'}
+      ${gk.length ? `<table class="tbl aw"><thead><tr><th class="num">#</th><th>Goleiro</th><th class="num">GS</th><th class="num">J</th><th class="num">Média</th></tr></thead><tbody>${gkRows}</tbody></table>` : '<p class="muted small">Aparece quando houver placares lançados.</p>'}
       <p class="muted small">GS = gols sofridos pela equipe nos placares (fase de grupos, semifinal e final, só tempo normal; pênaltis não contam). Empate em GS: fica à frente quem jogou mais partidas.</p>
     </section>
     <section class="card">
       <h3>⚽ Artilharia <small class="muted">· automática pelos jogos</small></h3>
-      ${sc.length ? `<table class="tbl"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Gols</th></tr></thead><tbody>${scRows}</tbody></table>` : '<p class="muted small">Nenhum gol lançado nos jogos ainda.</p>'}
-      ${missing.length ? `<ul class="small champ-notes">${missing.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      ${sc.length ? `<table class="tbl aw"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Gols</th></tr></thead><tbody>${scRows}</tbody></table>` : '<p class="muted small">Nenhum gol lançado nos jogos ainda.</p>'}
+      ${missing.length ? `<ul class="small champ-notes">${missing.map((w) => `<li>${namesIn(c, w)}</li>`).join('')}</ul>` : ''}
       <p class="muted small">Soma os gols lançados em cada jogo (toque no jogo → Lances do jogo). Gol contra não conta para a artilharia.</p>
     </section>
     <section class="card honor">
       <h3>🎖️ Menção honrosa <small class="muted">· maior assistente</small></h3>
-      ${top.length ? `<p class="explain-big">${top.map((r) => `${esc(r.name)} <span class="muted small">(${esc(r.team)})</span>`).join(' · ')}</p><p class="small">${top[0].assists} assistência(s)${top.length > 1 ? ' — empatados' : ''}.</p>` : '<p class="muted small">Nenhuma assistência lançada ainda.</p>'}
-      ${as.length ? `<table class="tbl"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Assist.</th></tr></thead><tbody>${athleteRows(as, 'assists')}</tbody></table>` : ''}
+      ${top.length ? `<p class="explain-big">${top.map((r) => `${esc(r.name)} <span class="muted small tin fit">(${esc(r.team)})</span>`).join(' · ')}</p><p class="small">${top[0].assists} assistência(s)${top.length > 1 ? ' — empatados' : ''}.</p>` : '<p class="muted small">Nenhuma assistência lançada ainda.</p>'}
+      ${as.length ? `<table class="tbl aw"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Assist.</th></tr></thead><tbody>${athleteRows(as, 'assists')}</tbody></table>` : ''}
       <p class="muted small">Automática pelas assistências lançadas nos jogos.</p>
     </section>
     <section class="card">
       <h3>🌟 Destaque <small class="muted">· votação dos cabeças de chave</small></h3>
-      ${h ? `<p class="explain-big">${esc(h.name)}${h.tid ? ` <span class="muted small">(${esc(teamName(c, h.tid))})</span>` : ''}</p>
+      ${h ? `<p class="explain-big">${esc(h.name)}${h.tid ? ` <span class="muted small tin fit">(${esc(teamName(c, h.tid))})</span>` : ''}</p>
         ${h.votes ? `<p class="small"><b>Votos:</b> ${esc(h.votes)}</p>` : ''}${h.notes ? `<p class="small"><b>Observações:</b> ${esc(h.notes)}</p>` : ''}` : '<p class="muted small">Destaque ainda não lançado.</p>'}
       ${admin ? `<div class="row-btns"><button class="btn small" data-act="chl-edit">✏️ ${h ? 'Editar destaque' : 'Lançar destaque'}</button>${h ? '<button class="btn small danger-ghost" data-act="chl-clear">Apagar</button>' : ''}</div>` : ''}
     </section>`;
@@ -375,27 +396,27 @@ export function championshipModal(m) {
     case 'champFirst': {
       // RN-170: a ordem do sorteio define os 2 jogos da 1ª rodada e quem fica à esquerda em cada um.
       const slots = ['1º jogo · esquerda', '1º jogo · direita', '2º jogo · esquerda', '2º jogo · direita'];
-      const rows = slots.map((s, i) => `<li><span class="muted small">${s}</span><b>${m.order[i] ? esc(teamName(c, m.order[i])) : '—'}</b></li>`).join('');
+      const rows = slots.map((s, i) => `<li><span class="muted small">${s}</span><b>${m.order[i] ? teamIn(c, m.order[i]) : '—'}</b></li>`).join('');
       const next = m.order.length < 4 ? slots[m.order.length] : '';
       return shell('1ª rodada (ordem do sorteio)', `${err(m)}
         ${next ? `<p class="small">Toque no time sorteado para: <b>${next}</b></p>` : '<p class="small">Pronto. Confira e registre.</p>'}
-        <div class="chips wrap">${c.teams.filter((t) => !m.order.includes(t.id)).map((t) => `<button class="chip big" data-act="cfirst-pick" data-tid="${esc(t.id)}">${esc(teamName(c, t.id))}</button>`).join('')}</div>
+        <div class="chips wrap">${c.teams.filter((t) => !m.order.includes(t.id)).map((t) => `<button class="chip big" data-act="cfirst-pick" data-tid="${esc(t.id)}">${teamIn(c, t.id)}</button>`).join('')}</div>
         <ul class="first-slots">${rows}</ul>
         ${m.order.length ? '<button class="btn small ghost" data-act="cfirst-reset">Recomeçar</button>' : ''}
         <p class="muted small">Depois da 1ª rodada, o app monta sozinho: 3º jogo perdedores x perdedores, 4º vencedores x vencedores, 5º e 6º os confrontos que sobram. No empate, o time da esquerda conta como perdedor só para essa montagem.</p>`,
       `<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cfirst-save" ${m.order.length === 4 ? '' : 'disabled'}>Registrar</button>`);
     }
     case 'champLots': {
-      const picked = m.order.map((t, i) => `<li>${i + 1}º ${esc(teamName(c, t))}</li>`).join('');
+      const picked = m.order.map((t, i) => `<li>${i + 1}º ${teamIn(c, t)}</li>`).join('');
       return shell('Registrar sorteio do campo', `${err(m)}<p class="small">Toque nos times na ordem sorteada (da melhor para a pior colocação).</p>
-        <div class="chips wrap">${m.tids.filter((t) => !m.order.includes(t)).map((t) => `<button class="chip big" data-act="clots-pick" data-tid="${esc(t)}">${esc(teamName(c, t))}</button>`).join('') || '<span class="muted small">Ordem completa.</span>'}</div>
+        <div class="chips wrap">${m.tids.filter((t) => !m.order.includes(t)).map((t) => `<button class="chip big" data-act="clots-pick" data-tid="${esc(t)}">${teamIn(c, t)}</button>`).join('') || '<span class="muted small">Ordem completa.</span>'}</div>
         ${picked ? `<ol class="lots">${picked}</ol><button class="btn small ghost" data-act="clots-reset">Recomeçar</button>` : ''}`,
       `<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="clots-save" ${m.order.length === m.tids.length ? '' : 'disabled'}>Registrar</button>`);
     }
     case 'champGoal': {
       const athletes = championshipAthletes(c).filter((p) => !m.tid || p.tid === m.tid);
       return shell('Lançar gol', `${err(m)}
-        <div class="field"><span>Time</span><div class="chips wrap">${c.teams.map((t) => `<button class="chip ${m.tid === t.id ? 'on' : ''}" data-act="m-set" data-k="tid" data-v="${esc(t.id)}">${esc(teamName(c, t.id))}</button>`).join('')}</div></div>
+        <div class="field"><span>Time</span><div class="chips wrap">${c.teams.map((t) => `<button class="chip ${m.tid === t.id ? 'on' : ''}" data-act="m-set" data-k="tid" data-v="${esc(t.id)}">${teamIn(c, t.id)}</button>`).join('')}</div></div>
         ${m.tid && athletes.length ? `<div class="field"><span>Atleta do elenco</span><div class="chips wrap pick-box">${athletes.map((p) => `<button class="chip ${m.name === p.name ? 'on' : ''}" data-act="m-set" data-k="name" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
         <label class="field"><span>Ou digite o nome</span><input id="m-gname" data-input="m:name" value="${esc(m.name || '')}" list="dl-atletas" autocomplete="off"></label>
         ${athletesList()}
@@ -406,7 +427,7 @@ export function championshipModal(m) {
       return shell('Destaque do campeonato', `${err(m)}
         <label class="field"><span>Atleta eleito</span><input id="m-hname" data-input="m:name" value="${esc(m.name || '')}" list="dl-atletas" autocomplete="off"></label>
         ${athletesList()}
-        <div class="field"><span>Time (opcional)</span><div class="chips wrap">${c.teams.map((t) => `<button class="chip ${m.tid === t.id ? 'on' : ''}" data-act="m-set" data-k="tid" data-v="${m.tid === t.id ? '' : esc(t.id)}">${esc(teamName(c, t.id))}</button>`).join('')}</div></div>
+        <div class="field"><span>Time (opcional)</span><div class="chips wrap">${c.teams.map((t) => `<button class="chip ${m.tid === t.id ? 'on' : ''}" data-act="m-set" data-k="tid" data-v="${m.tid === t.id ? '' : esc(t.id)}">${teamIn(c, t.id)}</button>`).join('')}</div></div>
         <label class="field"><span>Votos dos cabeças de chave</span><textarea id="m-hvotes" class="roster-text short" rows="3" data-input="m:votes" maxlength="300" placeholder="Ex.: Danilo → Igor; Thiago → Igor; …">${esc(m.votes || '')}</textarea></label>
         <label class="field"><span>Observações</span><textarea id="m-hnotes" class="roster-text short" rows="3" data-input="m:notes" maxlength="500">${esc(m.notes || '')}</textarea></label>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="chl-save">Salvar destaque</button>', 'tall');
@@ -518,7 +539,7 @@ function eventsEditor(c, m) {
       const text = e.type === 'own' ? `${e.scorer.name} (contra)` : e.assist ? `${e.scorer.name} (${e.assist.name})` : e.scorer.name;
       return `<li class="ev-row"><span class="ev ${e.type === 'own' ? 'og' : 'g'}">${e.type === 'own' ? '🔴' : '⚽'} ${esc(text)}</span><button class="btn small danger-ghost" data-act="cev-del" data-i="${i}" aria-label="Tirar o lance">✕</button></li>`;
     }).join('');
-    return `<div class="ev-team"><b>${esc(teamName(c, tid))}</b>
+    return `<div class="ev-team"><b class="ev-tname">${teamIn(c, tid)}</b>
       ${items ? `<ul class="ev-list">${items}</ul>` : '<p class="muted small">Nenhum lance.</p>'}
       <div class="row-btns"><button class="btn small" data-act="cev-new" data-side="${side}" data-type="goal">⚽ Gol</button><button class="btn small danger-ghost" data-act="cev-new" data-side="${side}" data-type="own">🔴 Gol contra</button></div></div>`;
   };
@@ -529,8 +550,8 @@ function eventsEditor(c, m) {
     const own = m.evType === 'own';
     const chips = (k, list, cur) => list.map((p) => `<button class="chip ${cur === p.name ? 'on' : ''}" data-act="m-set" data-k="${k}" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('');
     form = `<div class="ev-form">
-      <b>${own ? `🔴 Gol contra — jogador do ${esc(teamName(c, tid))}` : `⚽ Gol do ${esc(teamName(c, tid))}`}</b>
-      ${own ? `<p class="muted small">Fica embaixo do ${esc(teamName(c, tid))}, em vermelho; o gol conta para o adversário. Sem assistência.</p>` : ''}
+      <b>${own ? `🔴 Gol contra — jogador do ${teamIn(c, tid)}` : `⚽ Gol do ${teamIn(c, tid)}`}</b>
+      ${own ? `<p class="muted small">Fica embaixo do ${teamIn(c, tid)}, em vermelho; o gol conta para o adversário. Sem assistência.</p>` : ''}
       <div class="field"><span>${own ? 'Quem fez o gol contra' : 'Autor do gol'}</span>
         ${pool.length ? `<div class="chips wrap pick-box sm">${chips('evScorer', pool, m.evScorer)}</div>` : ''}
         <input id="m-evscorer" class="search" data-input="m:evScorer" value="${esc(m.evScorer || '')}" placeholder="ou digite o nome" autocomplete="off" autocapitalize="words"></div>

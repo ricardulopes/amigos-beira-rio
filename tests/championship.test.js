@@ -842,21 +842,21 @@ suite('Campeonato — "Time N", cabeça de chave junto ao time e nomes sem retic
 
   test('Tabela e jogos mostram o cabeça de chave junto ao time', async () => {
     const ui = await read('../src/ui/championship.js');
-    assert.ok(/function teamCell\(c, tid\)[\s\S]*?teamParts\(c, tid\)[\s\S]*?class="seedn">👑/.test(ui));
+    assert.ok(/function teamCell\(c, tid\)[\s\S]*?teamParts\(c, tid\)[\s\S]*?class="seedn fit">👑/.test(ui));
     assert.ok(/<td class="tn">\$\{teamCell\(c, r\.tid\)\}<\/td>/.test(ui), 'classificação');
     assert.ok(/<span class="h">\$\{teamCell\(c, home\)\}[\s\S]*?<span class="a">\$\{teamCell\(c, away\)\}/.test(ui), 'jogos');
     assert.ok(!/Equipe 1 a 4|'👥 Equipes'|<th>Equipe<\/th>/.test(ui), 'textos da aba usam "Time"');
   });
 
-  test('Nomes dos times sem reticências: quebram linha na tabela, nos jogos e nos pênaltis', async () => {
+  test('Nomes dos times sem reticências na tabela, nos jogos e nos pênaltis (RN-177: inteiros numa linha, fonte ajustada)', async () => {
     const css = await read('../css/app.css');
-    for (const sel of ['.tbl.std td.tn', '.pen-row .pn']) { // nos jogos, linha única com contenção (RN-175)
+    for (const sel of ['.tbl.std td.tn', '.pen-row .pn']) {
       const rule = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] || '';
       assert.ok(rule, `regra ${sel} não encontrada`);
-      assert.ok(!/ellipsis|nowrap/.test(rule), `${sel} ainda corta o nome`);
-      assert.ok(/white-space: normal/.test(rule) && /overflow-wrap: break-word/.test(rule), `${sel} deve quebrar linha sem cortar palavras`);
+      assert.ok(!/ellipsis/.test(rule), `${sel} não corta o nome`);
     }
-    assert.ok(/^\.seedn \{[^}]*overflow-wrap: break-word/m.test(css));
+    const fit = css.match(/^\.fit \{([^}]*)\}/m)?.[1] || '';
+    assert.ok(/white-space: nowrap/.test(fit) && !/ellipsis/.test(fit), 'nome inteiro numa linha, sem "…"');
   });
 });
 
@@ -897,13 +897,13 @@ suite('Campeonato — "Time N" fixo, nome do time em campo próprio e 3 linhas (
   test('Tela: identificação em 3 linhas (Time N, nome do time, cabeça de chave) na tabela e nos jogos', async () => {
     const ui = await read('../src/ui/championship.js');
     const cell = ui.match(/function teamCell\(c, tid\) \{([\s\S]*?)\n\}/)?.[1] || '';
-    const order = ['class="tnum"', 'class="tnick"', 'class="seedn"'].map((k) => cell.indexOf(k));
+    const order = ['class="tnum fit"', 'class="tnick fit"', 'class="seedn fit"'].map((k) => cell.indexOf(k));
     assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], 'Time N → nome do time → cabeça de chave');
     assert.ok(/data-input="m:nick"/.test(ui), 'campo próprio para o nome do time na janela');
     assert.ok(/class="team-num">\$\{esc\(teamParts\(c, m\.tid\)\.label\)\}/.test(ui), 'número fixo mostrado (não editável)');
     const css = await read('../css/app.css');
     for (const k of ['.tnum', '.tnick']) assert.ok(new RegExp(`^\\${k} \\{[^}]*display: block`, 'm').test(css), `${k} em linha própria`);
-    assert.ok(/^\.tnick \{[^}]*word-break: normal[^}]*hyphens: none/m.test(css), 'sem quebrar palavras no meio');
+    assert.ok(/^\.fit \{[^}]*word-break: normal[^}]*hyphens: none/m.test(css), 'sem quebrar palavras no meio');
   });
 
   test('Tabela com todas as colunas P a SG, numéricas centralizadas e margem até a borda direita', async () => {
@@ -913,7 +913,7 @@ suite('Campeonato — "Time N" fixo, nome do time em campo próprio e 3 linhas (
     assert.deepEqual(cols, ['#', 'Time', 'P', 'J', 'V', 'E', 'D', 'GP', 'GC', 'SG']);
     const css = await read('../css/app.css');
     assert.ok(/^\.tbl\.std th:nth-child\(n\+3\), \.tbl\.std td:nth-child\(n\+3\) \{[^}]*text-align: center/m.test(css), 'P a SG centralizadas');
-    assert.ok(/^\.tbl\.std th:nth-child\(n\+3\) \{ width: 23px; \}/m.test(css), 'colunas numéricas com a mesma largura');
+    assert.ok(/^\.tbl\.std th:nth-child\(n\+3\) \{ width: 22px; \}/m.test(css), 'colunas numéricas com a mesma largura');
     assert.ok(/^\.tbl\.std th:last-child, \.tbl\.std td:last-child \{ padding-right: 7px; \}/m.test(css), 'SG com margem até a borda');
   });
 });
@@ -1042,7 +1042,7 @@ suite('Campeonato — nome do time longo (até 60 caracteres)', () => {
     assert.equal(d.CHAMP_RULES.maxNameLength, 60);
   });
 
-  test('O campo da janela usa o mesmo limite (maxlength) e o nome quebra linha em vez de ser cortado', async () => {
+  test('O campo da janela usa o mesmo limite (maxlength) e o nome nunca é cortado (RN-177: uma linha, fonte ajustada)', async () => {
     const read = async (rel) => {
       const url = new URL(rel, import.meta.url);
       if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
@@ -1051,7 +1051,7 @@ suite('Campeonato — nome do time longo (até 60 caracteres)', () => {
     const ui = await read('../src/ui/championship.js');
     assert.ok(/id="m-tnick" data-input="m:nick"[^>]*maxlength="\$\{CHAMP_RULES\.maxNameLength\}"/.test(ui));
     const css = await read('../css/app.css');
-    assert.ok(/^\.tnick \{[^}]*overflow-wrap: break-word/m.test(css) && !/^\.tnick \{[^}]*(ellipsis|nowrap)/m.test(css));
+    assert.ok(/class="tnick fit"/.test(ui) && !/^\.tnick \{[^}]*ellipsis/m.test(css) && !/^\.fit \{[^}]*ellipsis/m.test(css));
   });
 });
 
@@ -1171,7 +1171,7 @@ suite('Campeonato — jogos: fonte se ajusta para nome e lances caberem em uma l
     assert.ok(/root\.innerHTML = html;\n\s*fitMatchTexts\(root\);/.test(app), 'depois de desenhar');
     assert.ok(/addEventListener\('resize', \(\) => fitMatchTexts\(root\)\)/.test(app), 'ao girar/redimensionar');
     const fit = await read('../src/ui/fit.js');
-    assert.ok(/export const MIN_FIT_PX = 8\.5;/.test(fit) && /\.mline \.tnick/.test(fit) && /\.mline \.ev/.test(fit));
+    assert.ok(/export const MIN_FIT_PX = 8\.5;/.test(fit) && /\.mline \.tnick/.test(fit) && /\.mline \.ev/.test(fit) && /, \.fit'/.test(fit));
   });
 });
 
@@ -1233,5 +1233,80 @@ suite('Campeonato — regulamento editável pelo administrador (RN-176)', () => 
     assert.equal(back.state.regulation, null);
     assert.equal(regulationOf(back.state), CHAMP_REGULATION);
     assert.equal(createChampionship({ title: 'Sem base', id: 'c3' }).regulation, null);
+  });
+});
+
+suite('Campeonato — nome do time padronizado em toda a aba (RN-177)', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+  const rule = (css, sel) => {
+    const i = css.indexOf(`\n${sel} {`);
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+
+  test('Blocos: Time N, nome do time e cabeça de chave, cada linha com ajuste de fonte (fit)', async () => {
+    const ui = await read('../src/ui/championship.js');
+    assert.ok(ui.includes('<span class="tnum fit">${esc(p.label)}</span>${p.nick ? `<span class="tnick fit">${esc(p.nick)}</span>`'), 'Time N e nome');
+    assert.ok(ui.includes('<small class="seedn fit">👑 ${esc(p.seed)}</small>'), 'cabeça de chave');
+    for (const where of ['<td class="tn">${teamCell(c, r.tid)}', '<span class="sb-team">${teamCell(c, m.home)}', '<span class="h">${teamCell(c, home)}'])
+      assert.ok(ui.includes(where), `bloco usado em ${where}`);
+    assert.ok(/<span class="tnick fit">\$\{esc\(teamParts\(c, t\.id\)\.nick\)\}/.test(ui), 'aba Times');
+    assert.ok((ui.match(/teamSub\(c, r\.tid, r\.team\)/g) || []).length === 2, 'prêmios: time em 2 linhas embaixo do atleta');
+  });
+
+  test('Nenhum nome de time solto: em frases e títulos ele vem protegido (teamIn/namesIn)', async () => {
+    const ui = await read('../src/ui/championship.js');
+    const loose = ui.split('\n').filter((l) => /esc\(teamName\(/.test(l))
+      .filter((l) => !/aria-label=|class="tin fit">\$\{esc\(teamName|const names = c\.teams\.map|pill chall fit|tin fit">\(\$\{esc\(teamName/.test(l));
+    assert.deepEqual(loose, [], 'todo nome de time em texto passa por teamIn/namesIn ou por elemento .fit');
+    for (const call of ['namesIn(c, semifinalNote(c, m))', 'namesIn(c, n)', 'namesIn(c, w)', '<b class="ev-tname">${teamIn(c, tid)}</b>', 'const name = (side) => teamIn(c,'])
+      assert.ok(ui.includes(call), call);
+  });
+
+  test('CSS: .fit numa linha, sem reticências, sem quebra no meio; tabelas com largura fixa', async () => {
+    const css = await read('../css/app.css');
+    const fit = rule(css, '.fit');
+    assert.ok(/white-space: nowrap/.test(fit) && /max-width: 100%/.test(fit) && /overflow-x: auto/.test(fit), fit);
+    assert.ok(!/ellipsis/.test(fit) && !/break-word|anywhere/.test(fit));
+    assert.ok(/display: inline-block/.test(rule(css, '.tin')));
+    assert.ok(!/overflow-wrap: break-word/.test(rule(css, '.tnick')) && !/break-word/.test(rule(css, '.seedn')), 'blocos não quebram no meio');
+    assert.ok(/table-layout: fixed/.test(rule(css, '.tbl.std')) && /table-layout: fixed/.test(rule(css, '.tbl.aw')), 'tabelas não alargam a tela');
+    const fitJs = await read('../src/ui/fit.js');
+    assert.ok(/FIT_SELECTOR = '[^']*\.fit'/.test(fitJs), 'o ajuste vale para toda a classe .fit');
+  });
+
+  test('namesIn protege cada nome inteiro (o mais longo primeiro) e escapa o resto do texto', () => {
+    // mesma lógica do namesIn da tela, aplicada a nomes de teste
+    const names = ['Time 2 (Tudo Nosso Nada Deles F.C.)', 'Time 1'].sort((a, b) => b.length - a.length);
+    const re = new RegExp(names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    const out = 'Empate: avança Time 2 (Tudo Nosso Nada Deles F.C.), 2º. Time 1 fora.'.replace(re, (n) => `[${n}]`);
+    assert.equal(out, 'Empate: avança [Time 2 (Tudo Nosso Nada Deles F.C.)], 2º. [Time 1] fora.');
+  });
+
+  test('No navegador: nome longo encolhe e fica inteiro numa linha (bloco estreito e dentro de frase)', async () => {
+    if (typeof document === 'undefined') return;
+    const { fitMatchTexts, MIN_FIT_PX } = await import('../src/ui/fit.js');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-9999px;top:0;width:160px;font-family:sans-serif;font-size:14px';
+    const fitCss = 'white-space:nowrap;max-width:100%;overflow-x:auto';
+    box.innerHTML = `<span class="tnick fit" style="display:block;font-weight:700;${fitCss}">Tudo Nosso Nada Deles F.C.</span>
+      <p style="margin:0">Vez de <b><span class="tin fit" style="display:inline-block;${fitCss}">Time 2 (Tudo Nosso Nada Deles F.C.)</span></b></p>
+      <span class="tnum fit" style="display:block;${fitCss}">Time 1</span>`;
+    document.body.appendChild(box);
+    try {
+      fitMatchTexts(box);
+      const [nick, tin, num] = ['.tnick', '.tin', '.tnum'].map((s) => box.querySelector(s));
+      assert.equal(num.style.fontSize, '', 'nome curto: fonte normal');
+      for (const el of [nick, tin]) {
+        const px = parseFloat(el.style.fontSize);
+        assert.ok(px >= MIN_FIT_PX && px < 14, `${el.textContent}: ${px}px`);
+        assert.ok(el.getBoundingClientRect().height < px * 2, 'uma linha só (sem "F.C." sozinho embaixo)');
+      }
+    } finally {
+      box.remove();
+    }
   });
 });

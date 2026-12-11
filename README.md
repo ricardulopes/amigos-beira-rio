@@ -208,6 +208,10 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
   O **placar é automático** (sem +/−): sai dos lances. **↩ Desfazer** tira o último lance. Embaixo de cada time aparece o resuminho: gol em
   verde "Autor (Assistência)" e gol contra em vermelho "Autor (contra)". Nos jogos, os dois times ficam alinhados pelo topo e
   cada nome/lance fica em uma linha; o que for mais largo que o lado diminui um pouco a fonte até caber.
+- **Nome do time em toda a aba**: na tabela, nos jogos e no placar da janela do jogo aparece em 3 linhas — **Time N**,
+  o nome do time e o 👑 cabeça de chave —, cada uma inteira numa linha (nome longo fica com a fonte um pouco menor, sem
+  "…" e sem "F.C." sozinho embaixo). Em frases (lances, pênaltis, pódio, avisos) o nome completo "Time N (nome)" também
+  fica inteiro numa linha; nos prêmios, "Time N" e o nome do time aparecem embaixo do atleta.
 - **⭐ Prêmios**: goleiro menos vazado (automático pelos placares), **artilharia automática** pelos gols lançados nos
   jogos, **🎖️ menção honrosa ao maior assistente** (automática pelas assistências) e destaque eleito pelos cabeças de
   chave (com votos e observações).
