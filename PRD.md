@@ -21,6 +21,7 @@ cadastro dos jogadores até o encerramento da sequência de jogos:
 4. Partida em andamento: campo, fila (PRO, RE, TRI…), resultados, rodízio e regras de empate.
 5. Atrasados, lesões/saídas com reposição automática em cascata, transferências, ajustes de ordem, desfazer.
 6. Histórico imutável, estatísticas, compartilhamento no WhatsApp, backup e restauração.
+7. Campeonato semestral (aba própria, independente da pelada do dia): regulamento, tabela, mata-mata e prêmios (seção 20).
 
 ### Glossário
 
@@ -924,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 263 testes)
+## 18. Testes automatizados (cobertura atual: 308 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -944,6 +945,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/caixa.test.js` | Colocação à esquerda do nome, cinza abaixo do corte, linha de corte só na ordem por presença e legenda (RN-158); Botões de pagamento do Caixa do dia só Pix/Cartão/Dinheiro, sem Isento (RN-156); aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
 | `tests/retirada.test.js` | Retirar sem lesão (RN-157): sai da rotação e o próximo sobe, nenhum motivo/"Lesão" no registro, no log, no estado nem no WhatsApp, motivo antigo ignorado, `logText` mostra retiradas antigas sem o motivo (o guardado não muda), atleta volta normal na pelada seguinte; interface com X vermelho (claro e escuro), sem ambulância, janela sem motivo, histórico sem pill de retirada |
 | `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
+| `tests/championship.test.js` | Campeonato (RN-159 a RN-168): regulamento fixo, turno único, pontuação 3/1/0, placar editável/apagável/inválido, comandos sem mutar o estado; ordem dos critérios (saldo antes de gols pró e do confronto direto, gols pró antes do confronto direto, confronto direto entre 2 e entre 3 equipes, sorteio manual e no app com semente, sorteio só com a fase completa, sorteio antigo invalidado); semifinais 1º x 4º e 2º x 3º, vantagem do 1º/2º no empate, vitória do 3º/4º, escolha da 1ª/2ª partida presa ao 1º colocado, placar invalidado quando a classificação muda; final e pênaltis (3 cada, decisão antecipada, alternadas, quem cobra primeiro, desfazer, placar mudado); goleiro menos vazado automático (grupos + mata-mata, sem pênaltis, desempate por jogos); artilharia e destaque manuais; colar as 4 equipes, edição, nomes do cadastro (RN-154); persistência isolada (diferenças/fila/mescla com e sem a tabela na nuvem, banco local e backup antigo, SQL); todo botão da aba com ação e campeonato fora do `exec()`/caixa |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido
@@ -955,9 +957,83 @@ conferidos: fila sem sinal, conflito entre dois admins e Android real.
 
 ## 19. Pendências e itens futuros
 
+- **Campeonato (2026-12-11): rodar o `supabase/schema.sql` atualizado no SQL Editor do Supabase** para criar a tabela
+  `campeonatos`; até lá o campeonato fica só no aparelho de quem lança. A aba foi conferida no navegador (360 px, claro
+  e escuro, administrador e visitante), sem o Supabase real.
+
 - **Não testado em um Android real** (só em emulação de tela no navegador).
 - Bloquear jogadores em equipes específicas antes de um novo sorteio (previsto no pedido original).
 - Teste ponta a ponta com o Supabase real e com dois celulares (Realtime, fila offline, conflito).
 - Todas as peladas do histórico são baixadas a cada abertura; com muitos anos de histórico, paginar.
 - Divisão automática considera só a última equipe da fila (RN-49); a cascata de retirada (RN-76) garante
   que as vagas de retiradas terminem nela.
+
+---
+
+## 20. Campeonato semestral (RN-159 a RN-168) — `src/domain/championship.js`, aba **Campeonato**
+
+*(Pedido do dono em 2026-12-11.)* Aba própria no menu inferior, **separada e independente** da pelada do dia: não usa
+chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz nela altera esses dados.
+
+- **RN-159 — Regulamento oficial fixo.** O regulamento completo do Campeonato da Pelada Beira Rio fica sempre visível
+  na aba (subaba **Regulamento**), com um bloco **⚡ Consulta rápida do jogo** (aberto no Regulamento; recolhível nas
+  subabas Tabela e Mata-mata): 4 equipes; 2 tempos de 10 min sem intervalo (só pausa para hidratação e troca de lado);
+  2 amarelos no mesmo jogador = vermelho (expulso da partida, equipe com 1 a menos até o fim, **sem suspensão** para a
+  próxima); limite de 5 faltas por tempo e, a partir da **6ª falta no tempo**, **tiro livre direto**; pontuação;
+  vantagem na semifinal; pênaltis na final. Os textos vêm do domínio (`CHAMP_QUICK`, `CHAMP_REGULATION`).
+- **RN-160 — Equipes, cabeças de chave, goleiros e elencos.** 4 equipes (Equipe 1 a 4 até receberem nome), cada uma com
+  **cabeça de chave**, **goleiro titular** e **elenco**. Edição por equipe (nome único, obrigatório) ou **colando as 4
+  equipes em texto** (blocos separados por linha em branco: 1ª linha = nome; `Cabeça: X` e `Goleiro: X`, ou os nomes
+  marcados com `(c)` e `(gol)`; o resto é o elenco, por linha ou vírgula; numeração e marcadores são ignorados). O
+  cabeça de chave entra no topo do elenco; o goleiro fica à parte. Nome igual ao do cadastro (ignorando acentos e
+  maiúsculas) liga o atleta pelo ID (`pid`) e o nome atualizado no cadastro passa a valer no campeonato (RN-154);
+  os demais ficam como **avulsos** (só o nome). Avisos (sem bloquear): atleta em duas equipes, cabeça de chave ou
+  goleiro não informado, nomes fora do cadastro. Placares, artilharia e destaque continuam ligados às posições
+  t1…t4 quando as equipes são editadas.
+- **RN-161 — Fase de grupos.** Turno único: 6 partidas em 3 rodadas (1x4, 2x3 · 1x3, 4x2 · 1x2, 3x4). Vitória = 3,
+  empate = 1, derrota = 0. O administrador lança, corrige e apaga placares (inteiros de 0 a 99; apagar pede confirmação)
+  e a classificação (P, J, V, E, D, GP, GC, SG) é recalculada na hora.
+- **RN-162 — Critérios de desempate**, nesta ordem, depois dos pontos: (1) mais vitórias; (2) maior saldo de gols;
+  (3) mais gols pró; (4) confronto direto; (5) sorteio. **Decisões de interpretação (2026-12-11):** (a) confronto direto
+  entre **3 ou mais** equipes = pontos só nos jogos entre elas; quem continuar empatado repete o confronto direto só
+  entre si; (b) o **sorteio** só vale com as 6 partidas lançadas e só para equipes empatadas em todos os critérios: o
+  administrador sorteia **no app** (aleatório, registrado como "feito no app") ou **registra o sorteio feito no campo**
+  tocando nas equipes na ordem sorteada; o registro pode ser apagado; se um placar mudar e o empate deixar de ser o
+  mesmo, o sorteio antigo deixa de valer e o app pede outro só se ainda houver empate. (c) Observação: com 4 equipes em
+  turno único, o critério 1 nunca separa equipes empatadas em pontos (3 pontos = 1 vitória ou 3 empates, e quem empatou
+  com todos impede que outro tenha 1 vitória e 2 derrotas); ele continua na ordem por estar no regulamento. A tela
+  explica o critério usado em cada desempate.
+- **RN-163 — Semifinais**: `1º x 4º` e `2º x 3º`, com o mais bem classificado como mandante. Só são definidas com a
+  fase de grupos completa e sem empate pendente. **Empate no tempo normal: avança o mais bem classificado** (1º ou 2º),
+  sem prorrogação nem pênaltis. Placar lançado com outras equipes (a classificação mudou depois) não vale e a tela pede
+  para relançar.
+- **RN-164 — Escolha do 1º colocado geral**: jogar a **1ª ou a 2ª partida** das semifinais. Fica registrada e ordena as
+  semifinais na tela ("1ª partida · 2º x 3º", "2ª partida · 1º x 4º"). A escolha fica presa à equipe que a fez: se o 1º
+  colocado mudar, ela volta a ficar em aberto. Só pode ser feita com a classificação definida.
+- **RN-165 — Final**: vencedor de `1º x 4º` (mandante) x vencedor de `2º x 3º`. Empate no tempo normal → **pênaltis**:
+  3 cobranças para cada equipe, alternadas, começando pela equipe escolhida (padrão: mandante; só antes da 1ª
+  cobrança). A disputa acaba antes se um lado não puder mais alcançar o outro. Empate após as 3 → **cobranças
+  alternadas** até que, com o mesmo número de cobranças, uma equipe converta e a outra não. O administrador registra
+  cada cobrança (⚽ converteu / ❌ perdeu) e pode desfazer a última. Mudar o placar da final para vitória descarta as
+  cobranças; lançar o mesmo empate de novo as mantém. Campeão e vice aparecem no topo da aba.
+- **RN-166 — Goleiro menos vazado (automático)**: gols sofridos pela equipe do goleiro titular em todos os placares
+  lançados (grupos, semifinais e final; **tempo normal**, pênaltis não contam). Ordem: menos gols sofridos; empate →
+  mais partidas disputadas; persistindo, mesma colocação. Mostra jogos e média por jogo. Equipe sem jogo não entra.
+  *(Decisão 2026-12-11: vale o total de gols sofridos, como diz o regulamento — "menos vazado"; a média por jogo aparece
+  só como informação.)*
+- **RN-167 — Artilharia (manual)**: o administrador lança gols por atleta e equipe (escolhendo do elenco ou digitando,
+  com quantidade), soma/tira 1 pelo `+`/`−` da tabela; chegando a 0 o atleta sai da lista. Sem assistências. Ranking
+  por gols (empate na mesma colocação, ordem alfabética só para exibir). Aviso quando os gols lançados para uma equipe
+  passam dos gols dela nos placares.
+- **RN-168 — Destaque (manual)**: atleta eleito pela votação dos cabeças de chave, equipe (opcional), campo para os
+  **votos** e para **observações**. Pode ser editado ou apagado (com confirmação).
+- **Permissões**: visitante vê tudo (tabela, mata-mata, equipes, prêmios, regulamento) e só troca de subaba ou de
+  campeonato; qualquer alteração pede o PIN mestre (RN-114/RN-116).
+- **Vários campeonatos**: cada semestre é um campeonato ("Campeonato 2027/1" por padrão). Os anteriores continuam
+  guardados e podem ser consultados; criar, renomear e excluir (com confirmação) são do administrador.
+- **Persistência isolada**: no aparelho, `db.championships` (esquema 3 do banco local; backup antigo sem campeonatos
+  não apaga os atuais). Na nuvem, tabela própria **`campeonatos`** (RLS só leitura; gravação só pelas funções
+  `admin_save_campeonato`/`admin_delete_campeonato`, com token do PIN mestre e controle de versão como as peladas,
+  Realtime em canal separado). Nada vai para `app_state` (configurações/caixa) nem para `peladas`. Enquanto o
+  `supabase/schema.sql` atualizado não for rodado no Supabase, o campeonato fica só no aparelho (aviso na aba), sem
+  atrapalhar a sincronização das peladas e do caixa.

@@ -1,8 +1,8 @@
 // Persistência local (localStorage) com esquema versionado, desfazer, backup e restauração.
-import { DEFAULT_CONFIG, validate, validatePlayer, ensureVests, seedPlayers } from '../domain/index.js';
+import { DEFAULT_CONFIG, validate, validatePlayer, ensureVests, seedPlayers, validateChampionship } from '../domain/index.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 const KEY = 'pelada.db';
 const UNDO_PREFIX = 'pelada.undo.';
 const PREV_BACKUP = 'pelada.backup.anterior';
@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 export function emptyDB() {
-  return { schema: SCHEMA, players: [], sessions: [], settings: { ...DEFAULT_SETTINGS }, activeSessionId: null };
+  return { schema: SCHEMA, players: [], sessions: [], settings: { ...DEFAULT_SETTINGS }, activeSessionId: null, championships: [] };
 }
 
 export function createStore(backend = globalThis.localStorage) {
@@ -28,6 +28,15 @@ export function createStore(backend = globalThis.localStorage) {
     out.players = Array.isArray(db.players) ? db.players : [];
     // Esquema 2: peladas ganham o registro dos coletes (Amarelo/Azul) das equipes em campo.
     out.sessions = (Array.isArray(db.sessions) ? db.sessions : []).map((s) => (s && Array.isArray(s.field) ? ensureVests(s) : s));
+    // Esquema 3: campeonatos semestrais (RN-159 a RN-168), guardados à parte das peladas e do caixa.
+    out.championships = (Array.isArray(db.championships) ? db.championships : []).filter((c) => {
+      try {
+        return validateChampionship(c);
+      } catch (e) {
+        console.error('Campeonato inválido ignorado', e);
+        return false;
+      }
+    });
     out.schema = SCHEMA;
     return out;
   }
@@ -118,11 +127,15 @@ export function createStore(backend = globalThis.localStorage) {
       if (!s.id || !s.teams || !s.snapshot) throw new Error('Backup com pelada inválida.');
       validate(s);
     }
+    for (const c of data.championships || []) validateChampionship(c);
     return migrate({ ...data, players });
   }
 
   function importData(text, currentDb) {
     const db = parseImport(text);
+    // Backup de antes do campeonato (sem a lista): mantém os campeonatos deste aparelho em vez de apagá-los.
+    const raw = JSON.parse(text);
+    if (!Array.isArray((raw?.data ?? raw)?.championships)) db.championships = currentDb?.championships || [];
     ls.setItem(PREV_BACKUP, exportData(currentDb));
     save(db);
     return db;

@@ -160,6 +160,36 @@ as peladas registradas antes disso fazem parte dele.
 - **Dois admins ao mesmo tempo:** aportes, ciclos e acertos lançados por admins diferentes (mesmo um deles sem
   sinal) são juntados, sem um apagar o do outro.
 
+## Campeonato semestral
+
+Aba **Campeonato** (🏆 na barra de baixo), **separada da pelada do dia**: não mexe na chamada, no sorteio, no caixa
+nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) altera.
+
+- **📋 Regulamento** fixo, com a **⚡ Consulta rápida do jogo**: 2 tempos de 10 min sem intervalo, 2 amarelos =
+  vermelho (equipe com 1 a menos, sem suspensão), 6ª falta no tempo = tiro livre direto, pontos e desempates.
+- **👥 Equipes**: as 4 equipes com cabeça de chave, goleiro titular e elenco. Edite uma por vez ou use
+  **📋 Colar as 4 equipes** (um bloco por equipe, separados por linha em branco):
+
+  ```
+  Time Azul
+  Cabeça: Danilo
+  Goleiro: Jarbas
+  Igor, Thiago, Japa
+
+  Time Amarelo
+  …
+  ```
+- **⚽ Tabela**: toque numa partida para lançar o placar. Classificação automática (vitória 3, empate 1, derrota 0)
+  com desempate por vitórias → saldo → gols pró → confronto direto → sorteio (feito no app ou registrado do campo).
+- **🏅 Mata-mata**: semifinais 1º x 4º e 2º x 3º (empate: avança o mais bem classificado); o 1º colocado escolhe
+  jogar a 1ª ou a 2ª partida. Final com pênaltis (3 cobranças cada e depois alternadas), registrados cobrança a cobrança.
+- **⭐ Prêmios**: goleiro menos vazado (automático pelos placares), artilharia (lançada à mão) e destaque eleito
+  pelos cabeças de chave (com votos e observações).
+
+**Para o campeonato ir para a nuvem**, rode de novo o `supabase/schema.sql` no SQL Editor do Supabase (cria a tabela
+`campeonatos`; pode rodar sem medo, nada é apagado). Antes disso, o campeonato fica só no aparelho de quem lançou e a
+aba mostra um aviso.
+
 ## Importar lista de atletas
 
 **Jogadores → ⬆ Importar lista de atletas**: cole ou abra um `.txt` com um atleta por linha,
@@ -191,6 +221,7 @@ src/domain/       Regras de negócio puras — sem interface, sem navegador, tes
   admin.js        Permissões: visitante só lê × PIN mestre para alterar × senha master de estrelas (nível)
   roster.js       Importação da base em lote
   finance.js      Presenças, pagamentos, cashback, aportes, rankings, Pix e reset de testes
+  championship.js Campeonato semestral: grupos, desempates, semifinais, final/pênaltis e prêmios
 src/storage/      Cópia local versionada, pilha de desfazer (40 passos), exportar/importar
 src/cloud/        Supabase: carga, Realtime, fila offline, login de admin (sync.js); parte pura (diff.js)
 supabase/         schema.sql: tabelas, RLS, funções protegidas, Realtime e lista oficial

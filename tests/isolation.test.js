@@ -47,6 +47,8 @@ const READ_ONLY_ACTIONS = new Set([
   'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa', 'cb-sort',
   // tema claro/escuro: preferência deste aparelho, fora dos dados da pelada (RN-151)
   'theme-toggle', 'theme-set',
+  // campeonato: trocar de aba e de campeonato (só leitura)
+  'ctab', 'champ-pick',
 ]);
 // Campos livres: busca, campos de janelas (abertas só pelo admin) e opções do texto do WhatsApp.
 const FREE_FIELD = /^(psearch|ssearch|fsearch|share-opt|roster-file|m:.*)$/;
@@ -64,7 +66,7 @@ suite('Visitante só lê (RN-116)', () => {
     const app = await readSource('../src/ui/app.js');
     const block = app.match(/const ADMIN_FIELDS = new Set\(\[([\s\S]*?)\]\)/);
     const admin = new Set([...block[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
-    for (const f of ['../src/ui/views.js', '../src/ui/modals.js']) {
+    for (const f of ['../src/ui/views.js', '../src/ui/modals.js', '../src/ui/championship.js']) {
       const code = await readSource(f);
       const keys = [...code.matchAll(/data-(?:input|change)="([^"$]+)/g)].map((m) => m[1]);
       for (const k of keys) assert.ok(FREE_FIELD.test(k) || admin.has(k), `campo "${k}" em ${f} não exige o PIN mestre`);

@@ -72,6 +72,10 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
   finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix (modo teste encerrado, RN-153)
                  (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, tabela de cashback (RN-153), reset (RN-118 a RN-128);
                  proteções: ranking guardado, reabrir ciclo, acerto da festa, zerar seguro (RN-129 a RN-132)
+  championship.js campeonato semestral (RN-159 a RN-168): regulamento fixo, equipes/cabeças de chave (texto colado),
+                 grupos 3/1/0 e desempate (vitórias, saldo, gols pró, confronto direto, sorteio em `tieBreak`), semifinais
+                 com vantagem e escolha do 1º (`leaderSlot`/`leaderTid`), final/pênaltis, goleiro menos vazado, artilharia,
+                 destaque. Isolado da pelada e do caixa: `db.championships`, tabela `campeonatos` na nuvem
 src/cloud/diff.js  mescla em três vias das configurações entre admins (RN-133, `mergeAppState`; chamada: `mergeCall`, RN-152)
 src/storage/   persistência (storage.js): esquema, pilha de desfazer, exportar/importar backup
 src/ui/        APRESENTAÇÃO E ORQUESTRAÇÃO
@@ -80,6 +84,7 @@ src/ui/        APRESENTAÇÃO E ORQUESTRAÇÃO
   modals.js      janelas modais (funções que retornam HTML)
   dom.js         esc(), componentes pequenos (estrelas, badges, ícones)
   theme.js       Modo Claro/Escuro manual (RN-151): só no aparelho (`abr.tema`), fora de save() e da nuvem
+  championship.js aba Campeonato (tela e janelas `champ*`); ações em `champActions` de app.js via `champExec()` (não usa exec())
   app.js         roteamento por hash, render(), tabela `actions`, eventos, exec()
 tests/         harness próprio + suítes (*.test.js) + runner de navegador e de Node
 ```
@@ -127,7 +132,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
   O mesmo vale para atrasados (`arrivals.js`, posição R+1) e transferências manuais (`adjustments.js`,
   `moveBlock`). Nas telas e no WhatsApp, o número mostrado é sempre a posição real (`posBadge` em
   `dom.js`), nunca o índice do array. `movePlayerInOrder` recebe o deslocamento em posições (+1 = sobe).
-- Banco: `{ schema, players, sessions, settings, activeSessionId, setup }`. Ao mudar o formato, incremente
+- Banco: `{ schema, players, sessions, settings, activeSessionId, setup, championships }` (esquema 3). Ao mudar o formato, incremente
   `SCHEMA` em `src/storage/storage.js` e trate a migração em `migrate()` sem perder dados existentes.
 
 ## Padrões de código
@@ -173,7 +178,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 263 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 308 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

@@ -1,0 +1,534 @@
+// Campeonato semestral (RN-159 a RN-168): pontuação, desempate, semifinais, final/pênaltis e premiações.
+// Dados de teste (equipes e atletas fictícios), sem passar pela interface.
+import { suite, test, assert } from './harness.js';
+import {
+  CHAMP_RULES, TIEBREAK_CRITERIA, CHAMP_QUICK, CHAMP_REGULATION, createChampionship, setTeam, parseTeamsText, applyTeamsText, teamsText,
+  setGroupScore, standings, tieKey, setTieDraw, drawTie, clearTieDraw, setLeaderSlot, semifinals, setSemifinalScore,
+  finalMatch, setFinalScore, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, penaltyStatus, podium,
+  goalkeeperRanking, addGoals, removeScorer, scorerRanking, scorerWarnings, setHighlight, reconcileNames, createRng, RuleError,
+} from '../src/domain/index.js';
+
+const order = (c) => standings(c).rows.map((r) => r.tid);
+
+/** Campeonato com os placares dados: { g1: [casa, fora], ... }. */
+function withScores(scores, c = createChampionship({ title: 'Teste', id: 'c1', now: '2027-03-01T10:00:00Z' })) {
+  let s = c;
+  for (const [id, [h, a]] of Object.entries(scores)) s = setGroupScore(s, id, h, a).state;
+  return s;
+}
+
+// t1 e t2 com 6 pontos: t1 tem saldo melhor (+1 x 0) mas menos gols pró, e perdeu o confronto direto.
+const BY_GD = { g1: [1, 0], g2: [3, 2], g3: [1, 0], g4: [2, 0], g5: [0, 1], g6: [1, 0] };
+// t1 e t2 com 6 pontos e saldo +1: t1 fez mais gols (7 x 3), apesar de perder o confronto direto.
+const BY_GF = { g1: [3, 2], g2: [1, 0], g3: [3, 2], g4: [1, 0], g5: [1, 2], g6: [0, 0] };
+// t1 e t2 iguais em pontos, vitórias, saldo e gols pró: t2 venceu o confronto direto.
+const BY_H2H = { g1: [2, 0], g2: [2, 0], g3: [1, 0], g4: [1, 0], g5: [0, 1], g6: [1, 1] };
+// Todos com 4 pontos e saldo 0; t4 com mais gols pró; t1, t2 e t3 decididos pelos jogos entre eles.
+const BY_H2H3 = { g1: [1, 2], g2: [1, 0], g3: [0, 0], g4: [1, 1], g5: [1, 0], g6: [2, 1] };
+const ALL_DRAWS = { g1: [0, 0], g2: [0, 0], g3: [0, 0], g4: [0, 0], g5: [0, 0], g6: [0, 0] };
+
+suite('Campeonato — regulamento e pontuação (RN-159 a RN-161)', () => {
+  test('Regulamento fixo: 4 equipes, 2 tempos de 10 min, 2 amarelos = vermelho sem suspensão, 6ª falta = tiro livre direto', () => {
+    assert.equal(CHAMP_RULES.teams, 4);
+    assert.equal(CHAMP_RULES.halves, 2);
+    assert.equal(CHAMP_RULES.halfMinutes, 10);
+    assert.equal(CHAMP_RULES.yellowsForRed, 2);
+    assert.equal(CHAMP_RULES.foulsPerHalf, 5);
+    const all = JSON.stringify([CHAMP_QUICK, CHAMP_REGULATION]);
+    for (const re of [/sem suspensão|Não há suspensão/i, /6ª falta/, /tiro livre direto/, /sem intervalo|Não há intervalo/i, /hidratação/, /1 a menos/]) assert.ok(re.test(all), `regulamento sem ${re}`);
+  });
+
+  test('Turno único: 6 partidas e cada equipe enfrenta as outras 3 uma vez', () => {
+    const c = createChampionship();
+    assert.equal(c.group.length, 6);
+    const pairs = new Set(c.group.map((m) => [m.home, m.away].sort().join('-')));
+    assert.equal(pairs.size, 6);
+    for (const t of c.teams) assert.equal(c.group.filter((m) => m.home === t.id || m.away === t.id).length, 3);
+  });
+
+  test('Vitória = 3, empate = 1, derrota = 0; gols pró, contra e saldo', () => {
+    const c = withScores({ g1: [2, 0], g2: [1, 1] });
+    const r = Object.fromEntries(standings(c).rows.map((x) => [x.tid, x]));
+    assert.deepEqual([r.t1.points, r.t2.points, r.t3.points, r.t4.points], [3, 1, 1, 0]);
+    assert.deepEqual([r.t1.wins, r.t1.gf, r.t1.ga, r.t1.gd], [1, 2, 0, 2]);
+    assert.deepEqual([r.t4.losses, r.t4.gd], [1, -2]);
+    assert.deepEqual([r.t2.draws, r.t3.draws], [1, 1]);
+    assert.equal(standings(c).complete, false);
+  });
+
+  test('Placar editável e apagável; placar inválido ou pela metade é recusado', () => {
+    let c = withScores({ g1: [2, 0] });
+    c = setGroupScore(c, 'g1', 0, 3).state;
+    assert.equal(standings(c).rows[0].tid, 't4');
+    c = setGroupScore(c, 'g1', null, null).state;
+    assert.equal(standings(c).playedCount, 0);
+    assert.throws(() => setGroupScore(c, 'g1', -1, 0), /inválido/);
+    assert.throws(() => setGroupScore(c, 'g1', 1.5, 0), /inválido/);
+    assert.throws(() => setGroupScore(c, 'g1', 1, null), /duas equipes/);
+  });
+
+  test('Comandos não alteram o campeonato recebido', () => {
+    const c = createChampionship({ id: 'x' });
+    const before = JSON.stringify(c);
+    setGroupScore(c, 'g1', 1, 0);
+    addGoals(c, 't1', 'Fulano', 1);
+    setHighlight(c, { name: 'Fulano' });
+    assert.equal(JSON.stringify(c), before);
+  });
+});
+
+suite('Campeonato — critérios de desempate na ordem (RN-162)', () => {
+  test('Ordem oficial: vitórias, saldo, gols pró, confronto direto, sorteio', () => {
+    assert.deepEqual(TIEBREAK_CRITERIA, ['Maior número de vitórias', 'Maior saldo de gols', 'Maior número de gols pró', 'Confronto direto', 'Sorteio']);
+  });
+
+  test('Saldo de gols vem antes de gols pró e do confronto direto', () => {
+    const c = withScores(BY_GD);
+    assert.deepEqual(order(c), ['t1', 't2', 't4', 't3']);
+    const st = standings(c);
+    assert.ok(st.notes.some((n) => n.criterion === 'saldo de gols' && n.teams.includes('t1') && n.teams.includes('t2')));
+    assert.ok(st.resolved);
+  });
+
+  test('Gols pró vem antes do confronto direto', () => {
+    const c = withScores(BY_GF);
+    assert.deepEqual(order(c).slice(0, 2), ['t1', 't2']);
+    assert.ok(standings(c).notes.some((n) => n.criterion === 'gols pró'));
+  });
+
+  test('Confronto direto decide quando vitórias, saldo e gols pró empatam', () => {
+    const c = withScores(BY_H2H);
+    assert.deepEqual(order(c), ['t2', 't1', 't4', 't3']);
+    assert.ok(standings(c).notes.some((n) => n.criterion === 'confronto direto'));
+  });
+
+  test('Confronto direto entre 3 equipes: pontos só nos jogos entre elas', () => {
+    const c = withScores(BY_H2H3);
+    assert.deepEqual(order(c), ['t4', 't1', 't2', 't3']);
+    const st = standings(c);
+    assert.ok(st.rows.every((r) => r.points === 4 && r.gd === 0));
+    assert.ok(st.notes.some((n) => n.criterion === 'gols pró'));
+    assert.ok(st.notes.some((n) => n.criterion === 'confronto direto' && n.teams.length === 3));
+    assert.ok(st.resolved);
+  });
+
+  test('Empate total: sorteio pendente, classificação não resolvida e semifinais bloqueadas', () => {
+    const c = withScores(ALL_DRAWS);
+    const st = standings(c);
+    assert.ok(st.complete);
+    assert.equal(st.resolved, false);
+    assert.deepEqual(st.pendingDraws.map((g) => tieKey(g)), ['t1|t2|t3|t4']);
+    assert.ok(st.rows.every((r) => r.tied && r.position === 1));
+    assert.equal(semifinals(c).ready, false);
+    assert.ok(/sorteio/.test(semifinals(c).reason));
+  });
+
+  test('Sorteio registrado manualmente define a ordem do empate', () => {
+    const c = setTieDraw(withScores(ALL_DRAWS), ['t3', 't1', 't4', 't2'], 'manual').state;
+    assert.deepEqual(order(c), ['t3', 't1', 't4', 't2']);
+    assert.ok(standings(c).resolved);
+    assert.equal(c.tieBreak['t1|t2|t3|t4'].method, 'manual');
+    assert.ok(standings(c).notes.some((n) => n.criterion === 'sorteio'));
+  });
+
+  test('Sorteio no app é reprodutível pela semente e pode ser apagado', () => {
+    const base = withScores(ALL_DRAWS);
+    const a = drawTie(base, ['t1', 't2', 't3', 't4'], createRng(7)).state;
+    const b = drawTie(base, ['t1', 't2', 't3', 't4'], createRng(7)).state;
+    assert.deepEqual(order(a), order(b));
+    assert.deepEqual([...order(a)].sort(), ['t1', 't2', 't3', 't4']);
+    assert.equal(a.tieBreak['t1|t2|t3|t4'].method, 'app');
+    const cleared = clearTieDraw(a, 't1|t2|t3|t4').state;
+    assert.equal(standings(cleared).resolved, false);
+  });
+
+  test('Sorteio só com a fase completa e só para equipes realmente empatadas', () => {
+    assert.throws(() => setTieDraw(withScores({ g1: [0, 0] }), ['t1', 't4']), /todas as partidas/);
+    assert.throws(() => setTieDraw(withScores(BY_GD), ['t1', 't2']), /não estão empatadas/);
+  });
+
+  test('Sorteio antigo deixa de valer se um placar muda e o empate deixa de existir', () => {
+    let c = setTieDraw(withScores(ALL_DRAWS), ['t4', 't3', 't2', 't1']).state;
+    c = setGroupScore(c, 'g1', 1, 0).state; // t1 vence t4
+    assert.equal(order(c)[0], 't1');
+    assert.deepEqual(standings(c).pendingDraws.map(tieKey), ['t2|t3'], 't2 e t3 seguem empatados: novo sorteio só entre eles');
+  });
+});
+
+suite('Campeonato — semifinais: confrontos, vantagem e ordem (RN-163, RN-164)', () => {
+  test('1º x 4º e 2º x 3º, com o mais bem classificado como mandante', () => {
+    const sf = semifinals(withScores(BY_GD)); // ordem t1, t2, t4, t3
+    assert.ok(sf.ready);
+    const [a, b] = sf.matches;
+    assert.deepEqual([a.id, a.home, a.away, a.homePos, a.awayPos], ['sf1', 't1', 't3', 1, 4]);
+    assert.deepEqual([b.id, b.home, b.away, b.homePos, b.awayPos], ['sf2', 't2', 't4', 2, 3]);
+  });
+
+  test('Fase incompleta: semifinais ainda não definidas', () => {
+    const sf = semifinals(withScores({ g1: [1, 0] }));
+    assert.equal(sf.ready, false);
+    assert.ok(/Faltam 5/.test(sf.reason));
+    assert.throws(() => setSemifinalScore(withScores({ g1: [1, 0] }), 'sf1', 1, 0), /ainda não estão definidas/);
+  });
+
+  test('Empate no tempo normal: avança o 1º (ou o 2º) colocado', () => {
+    let c = withScores(BY_GD);
+    c = setSemifinalScore(c, 'sf1', 2, 2).state;
+    c = setSemifinalScore(c, 'sf2', 0, 0).state;
+    const [a, b] = semifinals(c).matches;
+    assert.deepEqual([a.winner, a.decidedBy], ['t1', 'vantagem']);
+    assert.deepEqual([b.winner, b.decidedBy], ['t2', 'vantagem']);
+  });
+
+  test('Vitória no tempo normal: avança quem venceu, mesmo o 3º ou o 4º', () => {
+    let c = withScores(BY_GD);
+    c = setSemifinalScore(c, 'sf1', 0, 1).state;
+    c = setSemifinalScore(c, 'sf2', 1, 3).state;
+    const [a, b] = semifinals(c).matches;
+    assert.deepEqual([a.winner, a.loser, a.decidedBy], ['t3', 't1', 'placar']);
+    assert.deepEqual([b.winner, b.decidedBy], ['t4', 'placar']);
+    const f = finalMatch(c);
+    assert.deepEqual([f.home, f.away], ['t3', 't4']);
+  });
+
+  test('Escolha do 1º colocado: jogar a 1ª ou a 2ª partida das semifinais', () => {
+    const c = withScores(BY_GD);
+    assert.equal(semifinals(c).leaderSlot, null);
+    const second = setLeaderSlot(c, 2).state;
+    const sf2 = semifinals(second);
+    assert.equal(sf2.leaderSlot, 2);
+    assert.deepEqual(sf2.matches.map((m) => [m.id, m.order]), [['sf2', 1], ['sf1', 2]]);
+    const first = setLeaderSlot(c, 1).state;
+    assert.deepEqual(semifinals(first).matches.map((m) => [m.id, m.order]), [['sf1', 1], ['sf2', 2]]);
+    assert.equal(setLeaderSlot(first, null).state.leaderSlot, null);
+    assert.throws(() => setLeaderSlot(c, 3), /1ª ou a 2ª/);
+    assert.throws(() => setLeaderSlot(withScores({ g1: [1, 0] }), 1), /fase de grupos/);
+  });
+
+  test('A escolha vale só para quem a fez: mudou o 1º colocado, volta a ficar em aberto', () => {
+    let c = setLeaderSlot(withScores(BY_GD), 2).state; // 1º = t1
+    assert.equal(c.leaderTid, 't1');
+    c = setGroupScore(c, 'g6', 0, 1).state; // novo 1º = t4
+    const sf = semifinals(c);
+    assert.equal(sf.leader, 't4');
+    assert.equal(sf.leaderSlot, null);
+  });
+
+  test('Placar da semifinal lançado com outras equipes deixa de valer se a classificação mudar', () => {
+    let c = setSemifinalScore(withScores(BY_GD), 'sf1', 3, 0).state; // t1 x t3
+    c = setGroupScore(c, 'g6', 0, 1).state; // t4 vence t3: nova ordem t4, t1, t2, t3
+    assert.deepEqual(order(c), ['t4', 't1', 't2', 't3']);
+    const m = semifinals(c).matches.find((x) => x.id === 'sf1');
+    assert.deepEqual([m.home, m.away, m.stale, m.played, m.winner], ['t4', 't3', true, false, null]);
+  });
+});
+
+suite('Campeonato — final e pênaltis (RN-165)', () => {
+  const finalist = () => {
+    let c = withScores(BY_GD);
+    c = setSemifinalScore(c, 'sf1', 1, 1).state; // t1 avança
+    c = setSemifinalScore(c, 'sf2', 0, 2).state; // t4 avança
+    return c;
+  };
+  const kicks = (c, list) => list.reduce((s, k) => addPenaltyKick(s, k).state, c);
+
+  test('Final entre os vencedores das semifinais; vitória no tempo normal dá o título', () => {
+    const c = setFinalScore(finalist(), 2, 1).state;
+    const f = finalMatch(c);
+    assert.deepEqual([f.home, f.away], ['t1', 't4']);
+    assert.deepEqual(podium(c), { champion: 't1', runnerUp: 't4', decidedBy: 'placar' });
+    assert.throws(() => addPenaltyKick(c, true), /final empatada/);
+  });
+
+  test('Empate: 3 cobranças para cada lado, alternadas, começando pela equipe escolhida', () => {
+    let c = setFinalScore(finalist(), 1, 1).state;
+    assert.ok(finalMatch(c).needsPenalties);
+    assert.equal(podium(c).champion, null);
+    assert.equal(finalMatch(c).penalties.next, 'home');
+    c = setPenaltyFirst(c, 'away').state;
+    assert.equal(finalMatch(c).penalties.next, 'away');
+    c = addPenaltyKick(c, true).state;
+    assert.equal(finalMatch(c).penalties.next, 'home');
+    assert.throws(() => setPenaltyFirst(c, 'home'), /já começaram/);
+  });
+
+  test('Decisão antecipada quando um lado não alcança mais o outro nas 3 cobranças', () => {
+    // casa: ✓ ✓ | fora: ✗ ✗ → 2 x 0 com 1 cobrança restante para a fora: acabou
+    const c = kicks(setFinalScore(finalist(), 0, 0).state, [true, false, true, false]);
+    const p = finalMatch(c).penalties;
+    assert.ok(p.decided);
+    assert.deepEqual([p.goals.home, p.goals.away, p.winner, p.phase], [2, 0, 'home', 'iniciais']);
+    assert.deepEqual(podium(c), { champion: 't1', runnerUp: 't4', decidedBy: 'pênaltis' });
+    assert.throws(() => addPenaltyKick(c, true), /já terminou/);
+  });
+
+  test('3 x 3 após as 3 cobranças: alternadas até um lado converter e o outro não', () => {
+    let c = kicks(setFinalScore(finalist(), 2, 2).state, [true, true, true, true, true, true]);
+    let p = finalMatch(c).penalties;
+    assert.deepEqual([p.decided, p.phase, p.next], [false, 'alternadas', 'home']);
+    c = kicks(c, [true, true]); // 4 x 4: segue
+    assert.equal(finalMatch(c).penalties.decided, false);
+    c = addPenaltyKick(c, false).state; // casa perde a 5ª
+    p = finalMatch(c).penalties;
+    assert.deepEqual([p.decided, p.next], [false, 'away'], 'a fora ainda cobra a sua');
+    c = addPenaltyKick(c, true).state;
+    p = finalMatch(c).penalties;
+    assert.deepEqual([p.decided, p.winner, p.goals.home, p.goals.away], [true, 'away', 4, 5]);
+    assert.equal(podium(c).champion, 't4');
+    c = undoPenaltyKick(c).state;
+    assert.equal(finalMatch(c).penalties.decided, false);
+  });
+
+  test('Status dos pênaltis puro: empate nas 3 iniciais não decide; nas alternadas só decide com cobranças iguais', () => {
+    const k = (list) => ({ first: 'home', kicks: list.map(([side, scored]) => ({ side, scored })) });
+    assert.equal(penaltyStatus(k([['home', true], ['away', true], ['home', false], ['away', false], ['home', true], ['away', true]])).decided, false);
+    assert.equal(penaltyStatus(k([['home', true], ['away', true], ['home', true], ['away', true], ['home', true], ['away', true], ['home', true]])).decided, false);
+    const late = penaltyStatus(k([['home', false], ['away', false], ['home', false], ['away', false], ['home', false], ['away', false], ['home', true]]));
+    assert.deepEqual([late.decided, late.next], [false, 'away']);
+  });
+
+  test('Mudar o placar da final para vitória descarta os pênaltis; empate de novo recomeça a disputa', () => {
+    let c = kicks(setFinalScore(finalist(), 1, 1).state, [true, false]);
+    c = setFinalScore(c, 1, 1).state;
+    assert.equal(finalMatch(c).penalties.kicks.length, 2, 'mesmo empate: mantém as cobranças');
+    c = setFinalScore(c, 2, 1).state;
+    assert.equal(c.knockout.final.penalties.kicks.length, 0);
+    assert.equal(podium(c).decidedBy, 'placar');
+  });
+});
+
+suite('Campeonato — goleiro menos vazado automático (RN-166)', () => {
+  test('Gols sofridos pelos placares (grupos, semifinais e final; pênaltis não contam)', () => {
+    let c = createChampionship({ id: 'gk' });
+    ['A', 'B', 'C', 'D'].forEach((x, i) => {
+      c = setTeam(c, `t${i + 1}`, { name: `Equipe ${x}`, seed: `Cabeça ${x}`, goalkeeper: `Goleiro ${x}`, roster: '' }).state;
+    });
+    c = withScores(BY_GD, c);
+    let r = goalkeeperRanking(c);
+    assert.deepEqual(r.map((x) => [x.tid, x.conceded, x.games]), [['t1', 1, 3], ['t4', 2, 3], ['t2', 4, 3], ['t3', 4, 3]]);
+    assert.equal(r[0].name, 'Goleiro A');
+    assert.deepEqual([r[2].position, r[3].position], [3, 3], 'mesmos gols e jogos: mesma colocação');
+    c = setSemifinalScore(c, 'sf1', 1, 1).state; // t1 x t3
+    c = setSemifinalScore(c, 'sf2', 0, 2).state; // t2 x t4
+    c = setFinalScore(c, 1, 1).state; // t1 x t4
+    c = [true, false, true, false].reduce((s, k) => addPenaltyKick(s, k).state, c);
+    r = goalkeeperRanking(c);
+    assert.deepEqual(r.map((x) => [x.tid, x.conceded, x.games, x.position]), [['t1', 3, 5, 1], ['t4', 3, 5, 1], ['t3', 5, 4, 3], ['t2', 6, 4, 4]]);
+    assert.equal(r[0].average, 0.6);
+  });
+
+  test('Empate em gols sofridos: mais jogos disputados fica à frente; sem jogo não entra', () => {
+    const c = withScores({ g1: [0, 0], g2: [0, 0], g3: [0, 1] });
+    const r = goalkeeperRanking(c);
+    assert.equal(r.length, 4);
+    assert.deepEqual(r.slice(0, 2).map((x) => [x.tid, x.conceded, x.games]), [['t3', 0, 2], ['t2', 0, 1]]);
+    assert.equal(goalkeeperRanking(createChampionship()).length, 0);
+  });
+});
+
+suite('Campeonato — artilharia e destaque manuais (RN-167, RN-168)', () => {
+  const players = [{ id: 'p1', name: 'Igor' }, { id: 'p2', name: 'Thiago' }];
+
+  test('Lança e corrige gols por atleta/equipe; ranking com colocação compartilhada', () => {
+    let c = createChampionship({ id: 'art' });
+    c = addGoals(c, 't1', 'igor', 1, players).state;
+    c = addGoals(c, 't1', 'Igor', 2, players).state;
+    c = addGoals(c, 't2', 'Thiago', 1, players).state;
+    c = addGoals(c, 't3', 'Visitante', 1, players).state;
+    let r = scorerRanking(c);
+    assert.deepEqual(r.map((x) => [x.name, x.goals, x.position, x.pid]), [['Igor', 3, 1, 'p1'], ['Thiago', 1, 2, 'p2'], ['Visitante', 1, 2, null]]);
+    c = addGoals(c, 't1', { pid: 'p1', name: 'Igor' }, -1).state;
+    assert.equal(scorerRanking(c)[0].goals, 2);
+    assert.throws(() => addGoals(c, 't2', 'Thiago', -2, players), /só 1 gol/);
+    c = addGoals(c, 't2', 'Thiago', -1, players).state;
+    assert.ok(!scorerRanking(c).some((x) => x.name === 'Thiago'), 'chegou a 0: sai da lista');
+    const id = c.scorers.find((x) => x.name === 'Visitante').id;
+    c = removeScorer(c, id).state;
+    assert.equal(scorerRanking(c).length, 1);
+    assert.throws(() => addGoals(c, 't9', 'Igor', 1), /equipe/);
+    assert.throws(() => addGoals(c, 't1', '  ', 1), /atleta/);
+    assert.ok(!('assists' in c.scorers[0]), 'sem assistências');
+  });
+
+  test('Aviso quando a artilharia passa dos gols da equipe nos placares', () => {
+    let c = withScores({ g1: [1, 0] });
+    c = addGoals(c, 't1', 'Igor', 1, players).state;
+    assert.deepEqual(scorerWarnings(c), []);
+    const res = addGoals(c, 't1', 'Igor', 1, players);
+    assert.ok(res.warnings.some((w) => /2 gol\(s\) lançado\(s\).*1 nos placares/.test(w)));
+  });
+
+  test('Destaque eleito pelos cabeças de chave: atleta, equipe, votos e observações; pode ser apagado', () => {
+    let c = createChampionship({ id: 'd' });
+    c = setHighlight(c, { name: 'thiago', tid: 't2', votes: '3 de 4 votos', notes: 'Decisivo na final' }, players).state;
+    assert.deepEqual([c.highlight.pid, c.highlight.name, c.highlight.tid, c.highlight.votes, c.highlight.notes], ['p2', 'Thiago', 't2', '3 de 4 votos', 'Decisivo na final']);
+    assert.throws(() => setHighlight(c, { name: '' }), /Informe o atleta/);
+    assert.throws(() => setHighlight(c, { name: 'X', tid: 't7' }), /Equipe/);
+    c = setHighlight(c, null).state;
+    assert.equal(c.highlight, null);
+  });
+});
+
+suite('Campeonato — equipes, cabeças de chave e elencos (RN-160)', () => {
+  const players = [{ id: 'p1', name: 'Danilo' }, { id: 'p2', name: 'Jarbas' }, { id: 'p3', name: 'Igor' }, { id: 'p4', name: 'Júlio' }];
+  const TEXT = `Time Azul
+Cabeça: danilo
+Goleiro: Jarbas
+1. Igor
+2. Fulano
+
+Time Amarelo
+Cabeça de chave: Thiago
+Goleiro: Paulão
+Ricardo, Japa
+
+Equipe Verde
+Julio (c)
+Fabio (gol)
+Kaká
+
+Time Branco
+Capitão: Tuquinha
+Johnin (g)`;
+
+  test('Cola as 4 equipes: nome, cabeça de chave no topo do elenco, goleiro à parte, ligados ao cadastro', () => {
+    const { teams, warnings } = parseTeamsText(TEXT, players);
+    assert.deepEqual(teams.map((t) => t.name), ['Time Azul', 'Time Amarelo', 'Equipe Verde', 'Time Branco']);
+    assert.deepEqual([teams[0].seed, teams[0].goalkeeper], [{ pid: 'p1', name: 'Danilo' }, { pid: 'p2', name: 'Jarbas' }]);
+    assert.deepEqual(teams[0].roster.map((p) => p.name), ['Danilo', 'Igor', 'Fulano']);
+    assert.equal(teams[0].roster[2].pid, null);
+    assert.deepEqual([teams[2].seed.name, teams[2].goalkeeper.name, teams[2].roster.map((p) => p.name)], ['Júlio', 'Fabio', ['Júlio', 'Kaká']]);
+    assert.deepEqual([teams[3].seed.name, teams[3].goalkeeper.name], ['Tuquinha', 'Johnin']);
+    assert.ok(warnings.some((w) => /Fora do cadastro/.test(w) && /Fulano/.test(w)));
+  });
+
+  test('Exige exatamente 4 equipes e nomes diferentes', () => {
+    assert.throws(() => parseTeamsText('A\nx\n\nB\ny\n\nC\nz', players), /Encontrei 3/);
+    assert.throws(() => parseTeamsText('A\n\nA\n\nB\n\nC', players), /mesmo nome/);
+  });
+
+  test('Texto exportado volta igual ao ser colado de novo', () => {
+    const c = applyTeamsText(createChampionship(), TEXT, players).state;
+    const again = applyTeamsText(createChampionship(), teamsText(c), players).state;
+    assert.deepEqual(again.teams, c.teams);
+  });
+
+  test('Edição de uma equipe: nome obrigatório e único; aviso de atleta em duas equipes', () => {
+    let c = createChampionship();
+    c = setTeam(c, 't1', { name: 'Azul', seed: 'Danilo', goalkeeper: 'Jarbas', roster: 'Igor\nJúlio' }, players).state;
+    assert.deepEqual(c.teams[0].roster.map((p) => p.pid), ['p1', 'p3', 'p4']);
+    assert.throws(() => setTeam(c, 't2', { name: 'azul' }, players), /Já existe/);
+    assert.throws(() => setTeam(c, 't2', { name: ' ' }, players), /nome da equipe/);
+    const res = setTeam(c, 't2', { name: 'Amarelo', seed: 'Igor' }, players);
+    assert.ok(res.warnings.some((w) => /Igor aparece em Azul e em Amarelo/.test(w)));
+  });
+
+  test('Nome atualizado no cadastro vale também no campeonato (RN-154)', () => {
+    let c = setTeam(createChampionship(), 't1', { name: 'Azul', seed: 'Danilo', goalkeeper: 'Jarbas', roster: '' }, players).state;
+    c = addGoals(c, 't1', 'Danilo', 2, players).state;
+    c = setHighlight(c, { name: 'Danilo', tid: 't1' }, players).state;
+    const renamed = [{ id: 'p1', name: 'Danilo Jr' }, ...players.slice(1)];
+    const r = reconcileNames({ players: renamed, sessions: [], championships: [c] });
+    const out = r.championships[0];
+    assert.ok(r.changed);
+    assert.deepEqual([out.teams[0].seed.name, out.teams[0].roster[0].name, out.scorers[0].name, out.highlight.name], ['Danilo Jr', 'Danilo Jr', 'Danilo Jr', 'Danilo Jr']);
+    assert.equal(c.teams[0].seed.name, 'Danilo', 'original intacto');
+    assert.equal(r.report.championships.fields, 4);
+  });
+
+  test('Erro de regra é RuleError (mensagem amigável)', () => {
+    try {
+      setGroupScore(createChampionship(), 'g1', 'x', 1);
+      assert.ok(false);
+    } catch (e) {
+      assert.ok(e instanceof RuleError);
+    }
+  });
+});
+
+suite('Campeonato — persistência isolada (local e nuvem)', () => {
+  test('Mudança no campeonato não mexe em peladas nem nas configurações (caixa/cashback)', async () => {
+    const { diffDb, addToOutbox, emptyOutbox, outboxSize, isEmptyDiff } = await import('../src/cloud/diff.js');
+    const c = createChampionship({ id: 'c1' });
+    const prev = { players: [], sessions: [], settings: { finance: { contributions: [] } }, setup: null, activeSessionId: null, championships: [c] };
+    const next = { ...prev, championships: [setGroupScore(c, 'g1', 1, 0).state, createChampionship({ id: 'c2' })] };
+    const d = diffDb(prev, next);
+    assert.deepEqual(d.champs.sort(), ['c1', 'c2']);
+    assert.deepEqual([d.peladas, d.players, d.appState], [[], [], false]);
+    assert.equal(isEmptyDiff(d), false);
+    const ob = addToOutbox(emptyOutbox(), d, {}, null, { c1: 4 });
+    assert.deepEqual(ob.champs, { c1: 4, c2: 0 });
+    assert.equal(ob.appState, false);
+    assert.equal(outboxSize(ob), 2);
+    const del = diffDb(next, { ...next, championships: [] });
+    assert.deepEqual(del.champsDeleted.sort(), ['c1', 'c2']);
+  });
+
+  test('Nuvem sem a tabela de campeonatos: os campeonatos locais ficam; com a tabela, valem os da nuvem menos os pendentes', async () => {
+    const { mergeRemote, emptyOutbox } = await import('../src/cloud/diff.js');
+    const local = { players: [], sessions: [], settings: {}, championships: [createChampionship({ id: 'loc' })] };
+    const keep = mergeRemote(local, { players: [] }, emptyOutbox(), {}, {});
+    assert.deepEqual(keep.db.championships.map((c) => c.id), ['loc']);
+    const remote = { championships: [{ id: 'nuv', version: 3, state: createChampionship({ id: 'nuv' }) }] };
+    const ob = { ...emptyOutbox(), champs: { loc: 0 } };
+    const res = mergeRemote(local, remote, ob, {}, {});
+    assert.deepEqual(res.db.championships.map((c) => c.id).sort(), ['loc', 'nuv']);
+    assert.deepEqual(res.champVersions, { nuv: 3 });
+  });
+
+  test('Banco local: campeonatos guardados à parte, backup antigo sem campeonatos não apaga os atuais', async () => {
+    const { createStore, SCHEMA } = await import('../src/storage/storage.js');
+    const store = createStore(null);
+    assert.ok(SCHEMA >= 3);
+    const c = createChampionship({ id: 'keep' });
+    const current = { schema: SCHEMA, players: [], sessions: [], settings: {}, activeSessionId: null, championships: [c] };
+    store.save(current);
+    assert.deepEqual(store.load().championships.map((x) => x.id), ['keep']);
+    const oldBackup = JSON.stringify({ data: { schema: 2, players: [], sessions: [], settings: {} } });
+    assert.deepEqual(store.importData(oldBackup, current).championships.map((x) => x.id), ['keep']);
+    const newBackup = store.exportData({ ...current, championships: [] });
+    assert.deepEqual(store.importData(newBackup, current).championships, []);
+    store.save({ ...current, championships: [{ id: 'quebrado' }] });
+    assert.deepEqual(store.load().championships, [], 'campeonato com estrutura inválida é ignorado');
+  });
+
+  test('SQL: tabela própria só leitura e gravação só por funções admin_* que conferem o token', async () => {
+    const isBrowser = typeof document !== 'undefined';
+    const url = new URL('../supabase/schema.sql', import.meta.url);
+    const sql = isBrowser ? await (await fetch(url, { cache: 'no-store' })).text() : await (await import('node:fs/promises')).readFile(url, 'utf8');
+    assert.ok(/create table if not exists public\.campeonatos/.test(sql));
+    assert.ok(/alter table public\.campeonatos enable row level security/.test(sql));
+    for (const fn of ['admin_save_campeonato', 'admin_delete_campeonato']) {
+      const body = sql.match(new RegExp(`create or replace function public\\.${fn}\\([\\s\\S]*?end \\$\\$;`))?.[0] || '';
+      assert.ok(/perform _require_admin\(p_token\)/.test(body), `${fn} confere o acesso de administrador`);
+      assert.ok(new RegExp(`grant execute on function public\\.${fn}\\(`).test(sql), `${fn} liberada ao app`);
+    }
+  });
+});
+
+suite('Campeonato — tela ligada às ações (nenhum botão sem funcionamento)', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+
+  test('Todo data-act da aba Campeonato tem ação em app.js; aba no menu e rota própria', async () => {
+    const ui = await read('../src/ui/championship.js');
+    const app = await read('../src/ui/app.js');
+    const acts = [...new Set([...ui.matchAll(/data-act="([a-z0-9-]+)"/g)].map((m) => m[1]))];
+    assert.ok(acts.length > 15);
+    const known = (a) => new RegExp(`(^|[\\s{,])'?${a.replace(/-/g, '\\-')}'?\\s*:`, 'm').test(app);
+    for (const a of acts) assert.ok(known(a), `botão "${a}" sem ação em app.js`);
+    assert.ok(/if \(r === '\/campeonato'\) return championshipView\(\);/.test(app));
+    const views = await read('../src/ui/views.js');
+    assert.ok(/tab\('\/campeonato', 'trophy', 'Campeonato'\)/.test(views));
+  });
+
+  test('Alterações do campeonato não passam pelo exec() da pelada nem pelas configurações do caixa', async () => {
+    const app = await read('../src/ui/app.js');
+    const body = app.match(/const champActions = \{([\s\S]*?)\n\};/)?.[1] || '';
+    assert.ok(body.length > 0);
+    assert.ok(!/\bexec\(|settings\.finance|updateFinance|setupState\(/.test(body), 'campeonato isolado da pelada e do caixa');
+  });
+});

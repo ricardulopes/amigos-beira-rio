@@ -85,7 +85,7 @@ function textPairs(olds, owners) {
  * Não altera os objetos recebidos. Atletas fora do cadastro ficam com o último nome conhecido.
  * @returns {{ sessions, finance, changed: boolean, report }}
  */
-export function reconcileNames({ players = [], sessions = [], finance = null } = {}) {
+export function reconcileNames({ players = [], sessions = [], finance = null, championships = [] } = {}) {
   const current = new Map(players.map((p) => [p.id, p.name]));
   const renamed = new Map(); // pid → { to, from: Set }
   const note = (pid, from) => {
@@ -93,7 +93,7 @@ export function reconcileNames({ players = [], sessions = [], finance = null } =
     r.from.add(from);
     renamed.set(pid, r);
   };
-  const report = { sessions: [], skipped: [], unlinked: [], finance: { fields: 0 } };
+  const report = { sessions: [], skipped: [], unlinked: [], finance: { fields: 0 }, championships: { fields: 0 } };
 
   const outSessions = sessions.map((orig) => {
     const olds = new Map(); // pid → { from:Set, to }
@@ -155,17 +155,37 @@ export function reconcileNames({ players = [], sessions = [], finance = null } =
     if (report.finance.fields) outFinance = f;
   }
 
+  // Campeonatos (RN-159 a RN-168): equipes, artilharia e destaque guardam o atleta com pid + name.
+  const outChamps = championships.map((orig) => {
+    let n = 0;
+    walkLinked(orig, (o) => {
+      const to = current.get(o.pid);
+      if (to !== undefined && o.name !== to) n++;
+    });
+    if (!n) return orig;
+    const c = clone(orig);
+    walkLinked(c, (o) => {
+      const to = current.get(o.pid);
+      if (to !== undefined && o.name !== to) {
+        note(o.pid, o.name);
+        o.name = to;
+      }
+    });
+    report.championships.fields += n;
+    return c;
+  });
+
   report.renamed = [...renamed.values()].map((r) => ({ pid: r.pid, to: r.to, from: [...r.from] }))
     .sort((a, b) => a.to.localeCompare(b.to, 'pt-BR'));
-  const changed = report.sessions.length > 0 || report.finance.fields > 0;
-  return { sessions: outSessions, finance: outFinance, changed, report };
+  const changed = report.sessions.length > 0 || report.finance.fields > 0 || report.championships.fields > 0;
+  return { sessions: outSessions, finance: outFinance, championships: outChamps, changed, report };
 }
 
 /** Resumo do relatório em pt-BR (uma linha), para avisos na tela. */
 export function namesReportSummary(report) {
-  const fields = report.sessions.reduce((t, s) => t + s.fields, 0) + report.finance.fields;
+  const fields = report.sessions.reduce((t, s) => t + s.fields, 0) + report.finance.fields + (report.championships?.fields || 0);
   const texts = report.sessions.reduce((t, s) => t + s.texts, 0);
   if (!fields) return 'Nenhum nome antigo encontrado: o histórico já usa os nomes do cadastro.';
   const who = report.renamed.map((r) => `${r.from.join(' / ')} → ${r.to}`).join('; ');
-  return `${who}. ${report.sessions.length} pelada(s) atualizada(s): ${fields} registro(s) ligados ao atleta e ${texts} texto(s) de histórico${report.finance.fields ? `, incluindo ${report.finance.fields} no financeiro` : ''}.`;
+  return `${who}. ${report.sessions.length} pelada(s) atualizada(s): ${fields} registro(s) ligados ao atleta e ${texts} texto(s) de histórico${report.finance.fields ? `, incluindo ${report.finance.fields} no financeiro` : ''}${report.championships?.fields ? `${report.finance.fields ? ' e' : ', incluindo'} ${report.championships.fields} no campeonato` : ''}.`;
 }

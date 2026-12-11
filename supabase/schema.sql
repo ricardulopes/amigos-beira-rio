@@ -382,6 +382,62 @@ begin
   return jsonb_build_object('ok', true, 'version', coalesce(cur, 0) + 1);
 end $$;
 
+-- ------------------------------------------------------------------------------------- campeonato semestral (RN-159 a RN-168)
+
+-- Tabela própria, separada das peladas e das configurações (caixa/cashback): `state` guarda o campeonato inteiro
+-- (equipes, placares, sorteio de desempate, mata-mata, artilharia e destaque). `version` evita que um admin
+-- offline sobrescreva sem querer o que outro admin já enviou (igual às peladas).
+create table if not exists public.campeonatos (
+  id          text primary key,
+  title       text not null default '',
+  state       jsonb not null,
+  version     integer not null default 1,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.campeonatos enable row level security;
+drop policy if exists "leitura publica" on public.campeonatos;
+create policy "leitura publica" on public.campeonatos for select to anon, authenticated using (true);
+revoke insert, update, delete, truncate on public.campeonatos from anon, authenticated;
+grant select on public.campeonatos to anon, authenticated;
+
+do $$
+begin
+  begin alter publication supabase_realtime add table public.campeonatos; exception when duplicate_object then null; end;
+end $$;
+
+create or replace function public.admin_save_campeonato(p_token uuid, p_campeonato jsonb, p_base_version integer)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare
+  cid text := p_campeonato ->> 'id';
+  cur integer;
+begin
+  perform _require_admin(p_token);
+  if cid is null then raise exception 'Campeonato sem id.'; end if;
+  select version into cur from campeonatos where id = cid for update;
+  if not found then
+    if coalesce(p_base_version, 0) <> 0 then
+      return jsonb_build_object('ok', false, 'conflict', true, 'message', 'Este campeonato foi excluído por outro administrador.');
+    end if;
+    insert into campeonatos (id, title, state, version) values (cid, coalesce(p_campeonato ->> 'title', ''), p_campeonato, 1);
+    return jsonb_build_object('ok', true, 'version', 1);
+  end if;
+  if cur <> coalesce(p_base_version, 0) then
+    return jsonb_build_object('ok', false, 'conflict', true, 'version', cur, 'message', 'Outro administrador alterou este campeonato antes.');
+  end if;
+  update campeonatos set title = coalesce(p_campeonato ->> 'title', ''), state = p_campeonato, version = cur + 1, updated_at = now()
+  where id = cid;
+  return jsonb_build_object('ok', true, 'version', cur + 1);
+end $$;
+
+create or replace function public.admin_delete_campeonato(p_token uuid, p_id text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _require_admin(p_token);
+  delete from campeonatos where id = p_id;
+end $$;
+
 -- ------------------------------------------------------------------------------------- código do jogador (removido)
 
 -- Visitante só lê (RN-116, decisão de 2026-11-19): o código do jogador foi removido. Apaga o que
@@ -408,6 +464,8 @@ revoke all on function public.admin_save_pelada(uuid, jsonb, integer)           
 revoke all on function public.admin_delete_pelada(uuid, text)                        from public;
 revoke all on function public.admin_save_app_state(uuid, jsonb, jsonb, text)         from public;
 revoke all on function public.admin_save_app_state_v2(uuid, jsonb, jsonb, text, integer) from public;
+revoke all on function public.admin_save_campeonato(uuid, jsonb, integer)            from public;
+revoke all on function public.admin_delete_campeonato(uuid, text)                    from public;
 
 grant execute on function public.admin_login(text)                              to anon, authenticated;
 grant execute on function public.admin_logout(uuid)                             to anon, authenticated;
@@ -421,6 +479,8 @@ grant execute on function public.admin_save_pelada(uuid, jsonb, integer)        
 grant execute on function public.admin_delete_pelada(uuid, text)                to anon, authenticated;
 grant execute on function public.admin_save_app_state(uuid, jsonb, jsonb, text) to anon, authenticated;
 grant execute on function public.admin_save_app_state_v2(uuid, jsonb, jsonb, text, integer) to anon, authenticated;
+grant execute on function public.admin_save_campeonato(uuid, jsonb, integer)    to anon, authenticated;
+grant execute on function public.admin_delete_campeonato(uuid, text)            to anon, authenticated;
 
 -- ------------------------------------------------------------------------------------- lista oficial (79)
 

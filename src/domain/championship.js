@@ -1,0 +1,862 @@
+// Campeonato semestral da Pelada Beira Rio (RN-159 a RN-168). Regras puras: sem DOM, sem armazenamento.
+//
+// Independente da pelada do dia: não usa chamada, sorteio, rodízio, caixa nem cashback. Um campeonato tem
+// 4 equipes (cada uma com seu cabeça de chave), fase de grupos em turno único, semifinais (1º x 4º e 2º x 3º)
+// e final com pênaltis. Os comandos seguem o padrão do motor: recebem o campeonato, trabalham numa cópia e
+// devolvem { state, message?, warnings? }; erro de regra lança RuleError com mensagem em pt-BR.
+import { RuleError, clone, nowIso } from './session.js';
+import { newId, normalizeName, nameKey } from './players.js';
+
+// ------------------------------------------------------------------ regulamento (RN-159)
+
+export const CHAMP_RULES = {
+  teams: 4,
+  halves: 2,
+  halfMinutes: 10,
+  yellowsForRed: 2,
+  foulsPerHalf: 5,
+  points: { win: 3, draw: 1, loss: 0 },
+  initialPenalties: 3,
+  maxGoals: 99,
+  maxNameLength: 30,
+};
+
+/** Critérios de desempate da fase de grupos, nesta ordem (RN-162). */
+export const TIEBREAK_CRITERIA = ['Maior número de vitórias', 'Maior saldo de gols', 'Maior número de gols pró', 'Confronto direto', 'Sorteio'];
+
+/** Consulta rápida para a hora dos jogos. */
+export const CHAMP_QUICK = [
+  { icon: '⏱', title: 'Duração', text: `${CHAMP_RULES.halves} tempos de ${CHAMP_RULES.halfMinutes} min, sem intervalo: só pausa para hidratação e troca de lado.` },
+  { icon: '🟨', title: 'Cartões', text: `${CHAMP_RULES.yellowsForRed} amarelos no mesmo jogador = vermelho. Expulso sai da partida e a equipe joga com 1 a menos até o fim. Sem suspensão para a próxima partida.` },
+  { icon: '🚫', title: 'Faltas', text: `Limite de ${CHAMP_RULES.foulsPerHalf} faltas por tempo. A partir da ${CHAMP_RULES.foulsPerHalf + 1}ª falta no tempo, a equipe infratora sofre tiro livre direto.` },
+  { icon: '🏆', title: 'Pontos', text: `Vitória ${CHAMP_RULES.points.win} · Empate ${CHAMP_RULES.points.draw} · Derrota ${CHAMP_RULES.points.loss}.` },
+  { icon: '⚖️', title: 'Empate na semifinal', text: 'Avança a equipe de melhor campanha na fase de grupos (o 1º ou o 2º colocado).' },
+  { icon: '🥅', title: 'Empate na final', text: `Pênaltis: ${CHAMP_RULES.initialPenalties} cobranças para cada equipe; persistindo o empate, cobranças alternadas até uma equipe vencer.` },
+];
+
+/** Regulamento oficial completo (texto fixo, exibido na aba Campeonato). */
+export const CHAMP_REGULATION = [
+  {
+    title: '1. Participantes',
+    items: [
+      `${CHAMP_RULES.teams} equipes, cada uma formada a partir de um cabeça de chave.`,
+      'Cada equipe tem um goleiro titular e o seu elenco de atletas de linha.',
+    ],
+  },
+  {
+    title: '2. Duração das partidas',
+    items: [
+      `${CHAMP_RULES.halves} tempos de ${CHAMP_RULES.halfMinutes} minutos cada.`,
+      'Não há intervalo entre os tempos: apenas uma pausa para hidratação e mudança de lado.',
+    ],
+  },
+  {
+    title: '3. Cartões',
+    items: [
+      `${CHAMP_RULES.yellowsForRed} cartões amarelos para o mesmo jogador resultam em 1 cartão vermelho.`,
+      'O cartão vermelho expulsa o jogador da partida: a equipe joga com 1 a menos pelo restante do jogo.',
+      'Não há suspensão: o jogador expulso pode atuar normalmente na partida seguinte.',
+    ],
+  },
+  {
+    title: '4. Faltas',
+    items: [
+      `Limite de ${CHAMP_RULES.foulsPerHalf} faltas por equipe em cada tempo.`,
+      `A partir da ${CHAMP_RULES.foulsPerHalf + 1}ª falta no mesmo tempo, a equipe infratora sofre tiro livre direto.`,
+    ],
+  },
+  {
+    title: '5. Fase de grupos',
+    items: [
+      'Turno único: todas as equipes se enfrentam uma vez (6 partidas).',
+      `Pontuação: vitória = ${CHAMP_RULES.points.win} pontos, empate = ${CHAMP_RULES.points.draw} ponto, derrota = ${CHAMP_RULES.points.loss}.`,
+      `Empate em pontos, nesta ordem: ${TIEBREAK_CRITERIA.map((c, i) => `${i + 1}) ${c.toLowerCase()}`).join('; ')}.`,
+    ],
+  },
+  {
+    title: '6. Semifinais',
+    items: [
+      '1º colocado x 4º colocado e 2º colocado x 3º colocado.',
+      'Empate no tempo normal: avança a equipe de melhor classificação na fase de grupos (1º ou 2º).',
+      'O 1º colocado geral escolhe se a sua semifinal será a 1ª ou a 2ª partida.',
+    ],
+  },
+  {
+    title: '7. Final',
+    items: [
+      'Os vencedores das semifinais decidem o título.',
+      `Empate no tempo normal: pênaltis, com ${CHAMP_RULES.initialPenalties} cobranças para cada equipe.`,
+      `Persistindo o empate após as ${CHAMP_RULES.initialPenalties} cobranças, cobranças alternadas até que uma equipe vença.`,
+    ],
+  },
+  {
+    title: '8. Premiações',
+    items: [
+      'Campeão e vice-campeão.',
+      'Goleiro menos vazado: calculado pelos gols sofridos pela equipe nos placares (tempo normal; pênaltis não contam).',
+      'Artilharia: gols lançados por atleta (sem assistências).',
+      'Destaque: eleito por votação dos cabeças de chave.',
+    ],
+  },
+];
+
+// ------------------------------------------------------------------ criação
+
+const TEAM_IDS = ['t1', 't2', 't3', 't4'];
+
+/** Turno único com 4 equipes: 3 rodadas de 2 jogos (RN-161). */
+export const GROUP_FIXTURES = [
+  { id: 'g1', round: 1, home: 't1', away: 't4' },
+  { id: 'g2', round: 1, home: 't2', away: 't3' },
+  { id: 'g3', round: 2, home: 't1', away: 't3' },
+  { id: 'g4', round: 2, home: 't4', away: 't2' },
+  { id: 'g5', round: 3, home: 't1', away: 't2' },
+  { id: 'g6', round: 3, home: 't3', away: 't4' },
+];
+
+/** "Campeonato 2027/1" — semestre da data (jan–jun = 1, jul–dez = 2). */
+export function defaultChampionshipTitle(date = new Date()) {
+  const d = new Date(date);
+  return `Campeonato ${d.getFullYear()}/${d.getMonth() < 6 ? 1 : 2}`;
+}
+
+const emptyTeam = (id, i) => ({ id, name: `Equipe ${i + 1}`, seed: null, goalkeeper: null, roster: [] });
+const emptyScore = () => ({ home: null, away: null, homeGoals: null, awayGoals: null });
+
+export function createChampionship({ title, id, now } = {}) {
+  const at = now || nowIso();
+  const t = normalizeName(title) || defaultChampionshipTitle(at);
+  if (t.length > 60) throw new RuleError('Nome do campeonato muito longo (máx. 60 caracteres).');
+  return {
+    id: id || newId('c'),
+    title: t,
+    createdAt: at,
+    updatedAt: at,
+    teams: TEAM_IDS.map(emptyTeam),
+    group: GROUP_FIXTURES.map((f) => ({ ...f, homeGoals: null, awayGoals: null })),
+    tieBreak: {},
+    leaderSlot: null,
+    leaderTid: null,
+    knockout: { sf1: emptyScore(), sf2: emptyScore(), final: { ...emptyScore(), penalties: { first: 'home', kicks: [] } } },
+    scorers: [],
+    highlight: null,
+  };
+}
+
+/** Confere a estrutura (backup importado, dados vindos da nuvem). Lança Error se estiver quebrada. */
+export function validateChampionship(c) {
+  if (!c || typeof c.id !== 'string') throw new Error('Campeonato sem id.');
+  if (!Array.isArray(c.teams) || c.teams.length !== CHAMP_RULES.teams) throw new Error('O campeonato precisa de 4 equipes.');
+  const ids = new Set(c.teams.map((t) => t.id));
+  if (ids.size !== CHAMP_RULES.teams) throw new Error('Equipes repetidas no campeonato.');
+  if (!Array.isArray(c.group) || c.group.length !== GROUP_FIXTURES.length) throw new Error('Fase de grupos incompleta.');
+  for (const m of c.group) if (!ids.has(m.home) || !ids.has(m.away)) throw new Error('Partida com equipe inexistente.');
+  if (!c.knockout?.sf1 || !c.knockout?.sf2 || !c.knockout?.final) throw new Error('Mata-mata incompleto.');
+  return true;
+}
+
+/** Executa `fn` numa cópia e carimba a alteração (comandos nunca mutam o campeonato recebido). */
+function edit(c, fn) {
+  const s = clone(c);
+  const extra = fn(s) || {};
+  s.updatedAt = nowIso();
+  validateChampionship(s);
+  return { state: s, ...extra };
+}
+
+export function renameChampionship(c, title) {
+  const t = normalizeName(title);
+  if (!t) throw new RuleError('Informe o nome do campeonato.');
+  if (t.length > 60) throw new RuleError('Nome do campeonato muito longo (máx. 60 caracteres).');
+  return edit(c, (s) => {
+    s.title = t;
+    return { message: 'Nome do campeonato atualizado.' };
+  });
+}
+
+// ------------------------------------------------------------------ equipes e elencos (RN-160)
+
+export const teamOf = (c, tid) => c.teams.find((t) => t.id === tid) || null;
+export const teamName = (c, tid) => teamOf(c, tid)?.name || '—';
+
+/** Atleta ligado ao cadastro pelo nome (ignorando acentos e maiúsculas); fora do cadastro fica só com o nome. */
+export function athleteRef(name, players = []) {
+  const n = normalizeName(String(name ?? '').replace(/^[\s\-–•*·]*(\d+\s*[.)º°-]\s*)?/, ''));
+  if (!n) return null;
+  const p = players.find((x) => nameKey(x.name) === nameKey(n));
+  return p ? { pid: p.id, name: p.name } : { pid: null, name: n };
+}
+
+const sameAthlete = (a, b) => !!a && !!b && (a.pid && b.pid ? a.pid === b.pid : nameKey(a.name) === nameKey(b.name));
+
+/** Lista de nomes separados por linha, vírgula ou ponto e vírgula (aceita numeração e marcadores). */
+export function parseNameList(text, players = []) {
+  const out = [];
+  for (const piece of String(text ?? '').split(/[\n,;]+/)) {
+    const ref = athleteRef(piece, players);
+    if (ref && !out.some((x) => sameAthlete(x, ref))) out.push(ref);
+  }
+  return out;
+}
+
+function checkTeamName(c, tid, name) {
+  const n = normalizeName(name);
+  if (!n) throw new RuleError('Informe o nome da equipe.');
+  if (n.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome da equipe muito longo (máx. ${CHAMP_RULES.maxNameLength} caracteres).`);
+  if (c.teams.some((t) => t.id !== tid && nameKey(t.name) === nameKey(n))) throw new RuleError(`Já existe uma equipe chamada "${n}".`);
+  return n;
+}
+
+/** Atletas que aparecem em mais de uma equipe (elenco, cabeça de chave ou goleiro). */
+function duplicateWarnings(teams) {
+  const seen = [];
+  const warn = [];
+  for (const t of teams) {
+    const people = [t.seed, t.goalkeeper, ...t.roster].filter(Boolean);
+    const unique = people.filter((p, i) => people.findIndex((q) => sameAthlete(p, q)) === i);
+    for (const p of unique) {
+      const other = seen.find((x) => sameAthlete(x.p, p) && x.tid !== t.id);
+      if (other) warn.push(`${p.name} aparece em ${other.name} e em ${t.name}.`);
+      else seen.push({ p, tid: t.id, name: t.name });
+    }
+  }
+  return warn;
+}
+
+/** Monta a equipe: o cabeça de chave entra no elenco (no topo) se não estiver; o goleiro fica à parte. */
+function buildTeam(id, { name, seed, goalkeeper, roster }) {
+  let list = (roster || []).filter((p) => !sameAthlete(p, goalkeeper));
+  if (seed) list = [seed, ...list.filter((p) => !sameAthlete(p, seed))];
+  return { id, name, seed: seed || null, goalkeeper: goalkeeper || null, roster: list };
+}
+
+/**
+ * Edita uma equipe. `data`: { name, seed, goalkeeper, roster } em texto (roster: um nome por linha ou vírgula).
+ * Nomes do cadastro ficam ligados pelo ID (RN-154); os demais ficam só com o nome digitado.
+ */
+export function setTeam(c, tid, data, players = []) {
+  if (!teamOf(c, tid)) throw new RuleError('Equipe não encontrada.');
+  const name = checkTeamName(c, tid, data.name);
+  return edit(c, (s) => {
+    const i = s.teams.findIndex((t) => t.id === tid);
+    s.teams[i] = buildTeam(tid, {
+      name,
+      seed: athleteRef(data.seed, players),
+      goalkeeper: athleteRef(data.goalkeeper, players),
+      roster: parseNameList(data.roster, players),
+    });
+    const warnings = duplicateWarnings(s.teams);
+    return { message: `${name} atualizada.`, warnings };
+  });
+}
+
+const SEED_RE = /^(cabe[cç]a(\s+de\s+chave)?|capit[aã]o|cc)\s*[:=-]\s*/i;
+const GK_RE = /^(goleiro|gol|gk)\s*[:=-]\s*/i;
+const TEAM_RE = /^(time|equipe)\b\s*[:=-]?\s*/i;
+const SEED_MARK = /\s*\((c|cabe[cç]a|capit[aã]o)\)\s*$/i;
+const GK_MARK = /\s*\((g|gol|goleiro)\)\s*$/i;
+
+/**
+ * Lê as 4 equipes coladas como texto (ex.: do WhatsApp). Cada equipe é um bloco separado por linha em branco
+ * (ou começando por "Time"/"Equipe"): 1ª linha = nome; "Cabeça: X" e "Goleiro: X" (ou os nomes marcados com
+ * "(c)" e "(gol)"); o resto é o elenco (um por linha ou separado por vírgulas).
+ */
+export function parseTeamsText(text, players = []) {
+  const blocks = [];
+  let cur = null;
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      cur = null;
+      continue;
+    }
+    if (!cur || (TEAM_RE.test(line) && (cur.rest.length || cur.seed || cur.goalkeeper))) {
+      cur = { title: line, seed: null, goalkeeper: null, rest: [] };
+      blocks.push(cur);
+      continue;
+    }
+    if (SEED_RE.test(line)) cur.seed = line.replace(SEED_RE, '');
+    else if (GK_RE.test(line)) cur.goalkeeper = line.replace(GK_RE, '');
+    else {
+      for (const piece of line.split(/[,;]+/)) {
+        const p = piece.trim();
+        if (SEED_MARK.test(p)) {
+          cur.seed = p.replace(SEED_MARK, '');
+          cur.rest.push(cur.seed);
+        } else if (GK_MARK.test(p)) cur.goalkeeper = p.replace(GK_MARK, '');
+        else if (p) cur.rest.push(p);
+      }
+    }
+  }
+  if (blocks.length !== CHAMP_RULES.teams) {
+    throw new RuleError(`Encontrei ${blocks.length} equipe(s); cole as ${CHAMP_RULES.teams} equipes, separadas por uma linha em branco.`);
+  }
+  const teams = blocks.map((b, i) => {
+    const name = normalizeName(b.title.includes(':') && TEAM_RE.test(b.title) ? b.title.replace(TEAM_RE, '') : b.title) || `Equipe ${i + 1}`;
+    return buildTeam(TEAM_IDS[i], {
+      name,
+      seed: athleteRef(b.seed, players),
+      goalkeeper: athleteRef(b.goalkeeper, players),
+      roster: parseNameList(b.rest.join('\n'), players),
+    });
+  });
+  const keys = teams.map((t) => nameKey(t.name));
+  if (new Set(keys).size !== keys.length) throw new RuleError('Há equipes com o mesmo nome.');
+  for (const t of teams) if (t.name.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome da equipe "${t.name}" muito longo.`);
+  const warnings = [...duplicateWarnings(teams)];
+  for (const t of teams) {
+    if (!t.seed) warnings.push(`${t.name}: cabeça de chave não informado.`);
+    if (!t.goalkeeper) warnings.push(`${t.name}: goleiro titular não informado.`);
+  }
+  const unknown = teams.flatMap((t) => [t.seed, t.goalkeeper, ...t.roster]).filter((p) => p && !p.pid);
+  const names = [...new Set(unknown.map((p) => p.name))];
+  if (names.length) warnings.push(`Fora do cadastro (ficam só com o nome): ${names.join(', ')}.`);
+  return { teams, warnings };
+}
+
+/** Substitui as 4 equipes pelas coladas em texto (placares e lançamentos continuam ligados às posições t1..t4). */
+export function applyTeamsText(c, text, players = []) {
+  const { teams, warnings } = parseTeamsText(text, players);
+  return edit(c, (s) => {
+    s.teams = teams;
+    return { message: '4 equipes carregadas.', warnings };
+  });
+}
+
+/** Texto das equipes no mesmo formato aceito por parseTeamsText (para editar e colar de volta). */
+export function teamsText(c) {
+  return c.teams.map((t) => [
+    t.name,
+    `Cabeça: ${t.seed?.name || ''}`,
+    `Goleiro: ${t.goalkeeper?.name || ''}`,
+    ...t.roster.filter((p) => !sameAthlete(p, t.seed)).map((p) => p.name),
+  ].join('\n')).join('\n\n');
+}
+
+// ------------------------------------------------------------------ placares
+
+function checkGoals(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > CHAMP_RULES.maxGoals) throw new RuleError(`Placar inválido: use números inteiros de 0 a ${CHAMP_RULES.maxGoals}.`);
+  return n;
+}
+
+const played = (m) => m && Number.isInteger(m.homeGoals) && Number.isInteger(m.awayGoals);
+
+/** Lança, corrige ou apaga (null, null) o placar de uma partida da fase de grupos (RN-161). */
+export function setGroupScore(c, matchId, homeGoals, awayGoals) {
+  const hg = checkGoals(homeGoals);
+  const ag = checkGoals(awayGoals);
+  if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
+  if (!c.group.some((m) => m.id === matchId)) throw new RuleError('Partida não encontrada.');
+  return edit(c, (s) => {
+    const m = s.group.find((x) => x.id === matchId);
+    m.homeGoals = hg;
+    m.awayGoals = ag;
+    const who = `${teamName(s, m.home)} x ${teamName(s, m.away)}`;
+    return { message: hg === null ? `Placar apagado: ${who}.` : `Placar lançado: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}.` };
+  });
+}
+
+// ------------------------------------------------------------------ classificação e desempate (RN-161, RN-162)
+
+function teamStatsOf(c) {
+  const st = Object.fromEntries(c.teams.map((t) => [t.id, { tid: t.id, played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, gd: 0, points: 0 }]));
+  for (const m of c.group) {
+    if (!played(m)) continue;
+    const add = (tid, f, a) => {
+      const x = st[tid];
+      x.played++;
+      x.gf += f;
+      x.ga += a;
+      x.gd = x.gf - x.ga;
+      if (f > a) {
+        x.wins++;
+        x.points += CHAMP_RULES.points.win;
+      } else if (f === a) {
+        x.draws++;
+        x.points += CHAMP_RULES.points.draw;
+      } else {
+        x.losses++;
+        x.points += CHAMP_RULES.points.loss;
+      }
+    };
+    add(m.home, m.homeGoals, m.awayGoals);
+    add(m.away, m.awayGoals, m.homeGoals);
+  }
+  return st;
+}
+
+/** Chave do grupo empatado (ids em ordem), usada para guardar o resultado do sorteio. */
+export const tieKey = (tids) => [...tids].sort().join('|');
+
+/** Separa `tids` em grupos pelo valor de `fn` (maior primeiro). */
+function groupDesc(tids, fn) {
+  const vals = [...new Set(tids.map(fn))].sort((a, b) => b - a);
+  return vals.map((v) => tids.filter((t) => fn(t) === v));
+}
+
+/** Pontos de cada equipe só nos jogos entre as equipes de `tids` (confronto direto). */
+function headToHeadPoints(c, tids) {
+  const set = new Set(tids);
+  const pts = Object.fromEntries(tids.map((t) => [t, 0]));
+  for (const m of c.group) {
+    if (!played(m) || !set.has(m.home) || !set.has(m.away)) continue;
+    if (m.homeGoals > m.awayGoals) pts[m.home] += CHAMP_RULES.points.win;
+    else if (m.homeGoals < m.awayGoals) pts[m.away] += CHAMP_RULES.points.win;
+    else {
+      pts[m.home] += CHAMP_RULES.points.draw;
+      pts[m.away] += CHAMP_RULES.points.draw;
+    }
+  }
+  return pts;
+}
+
+/**
+ * Ordena equipes empatadas em pontos pelos critérios, nesta ordem (RN-162): vitórias, saldo, gols pró,
+ * confronto direto (entre 3 ou mais: pontos só nos jogos entre elas, reaplicado a quem continuar empatado)
+ * e sorteio registrado. Devolve blocos: bloco com mais de uma equipe = empate ainda sem decisão.
+ */
+function orderTied(c, st, tids, notes, pending, step = 0) {
+  if (tids.length === 1) return [tids];
+  const global = [['wins', 'vitórias'], ['gd', 'saldo de gols'], ['gf', 'gols pró']];
+  for (let i = step; i < global.length; i++) {
+    const [k, label] = global[i];
+    const groups = groupDesc(tids, (t) => st[t][k]);
+    if (groups.length > 1) {
+      notes.push({ teams: tids, criterion: label });
+      return groups.flatMap((g) => orderTied(c, st, g, notes, pending, i + 1));
+    }
+  }
+  return headToHead(c, tids, notes, pending);
+}
+
+function headToHead(c, tids, notes, pending) {
+  if (tids.length === 1) return [tids];
+  const pts = headToHeadPoints(c, tids);
+  const groups = groupDesc(tids, (t) => pts[t]);
+  if (groups.length > 1) {
+    notes.push({ teams: tids, criterion: 'confronto direto' });
+    return groups.flatMap((g) => headToHead(c, g, notes, pending));
+  }
+  const lots = c.tieBreak?.[tieKey(tids)];
+  if (lots && Array.isArray(lots.order) && lots.order.length === tids.length && tids.every((t) => lots.order.includes(t))) {
+    notes.push({ teams: tids, criterion: 'sorteio' });
+    return lots.order.map((t) => [t]);
+  }
+  pending.push(tids);
+  return [tids];
+}
+
+/**
+ * Classificação da fase de grupos (RN-161, RN-162).
+ * @returns {{ rows, complete, playedCount, pendingDraws: string[][], notes, resolved }}
+ *   rows: { tid, name, position, tied, played, wins, draws, losses, gf, ga, gd, points }
+ *   resolved: fase completa e sem empate pendente (as semifinais já podem ser definidas).
+ */
+export function standings(c) {
+  const st = teamStatsOf(c);
+  const notes = [];
+  const pending = [];
+  const byPoints = groupDesc(c.teams.map((t) => t.id), (t) => st[t].points);
+  const blocks = byPoints.flatMap((g) => orderTied(c, st, g, notes, pending));
+  const rows = [];
+  for (const block of blocks) {
+    const position = rows.length + 1;
+    for (const tid of block) rows.push({ ...st[tid], name: teamName(c, tid), position, tied: block.length > 1 });
+  }
+  const playedCount = c.group.filter(played).length;
+  const complete = playedCount === c.group.length;
+  return { rows, complete, playedCount, pendingDraws: pending, notes, resolved: complete && !pending.length };
+}
+
+/** Frases de explicação do desempate ("Equipe A à frente de Equipe B por saldo de gols"). */
+export function tiebreakNotes(c, notes) {
+  return notes.map((n) => `${n.teams.map((t) => teamName(c, t)).join(', ')}: desempate por ${n.criterion}.`);
+}
+
+/**
+ * Registra o resultado do sorteio de um empate que os critérios 1 a 4 não resolveram (RN-162, critério 5).
+ * `order`: ids das equipes empatadas, da melhor para a pior. `method`: 'app' (sorteado no app) ou 'manual'.
+ */
+export function setTieDraw(c, order, method = 'manual') {
+  const st = standings(c);
+  if (!st.complete) throw new RuleError('O sorteio só vale com todas as partidas da fase de grupos lançadas.');
+  const tids = [...new Set(order)];
+  const key = tieKey(tids);
+  const target = st.pendingDraws.find((g) => tieKey(g) === key) || (c.tieBreak?.[key] ? tids : null);
+  if (!target || tids.length !== order.length) throw new RuleError('Essas equipes não estão empatadas a ponto de precisar de sorteio.');
+  return edit(c, (s) => {
+    s.tieBreak = { ...(s.tieBreak || {}), [key]: { order: tids, method: method === 'app' ? 'app' : 'manual', at: nowIso() } };
+    return { message: `Sorteio registrado: ${tids.map((t, i) => `${i + 1}º ${teamName(s, t)}`).join(', ')}.` };
+  });
+}
+
+/** Sorteia no app a ordem de um empate pendente (aleatoriedade via createRng, para testes reprodutíveis). */
+export function drawTie(c, tids, rng) {
+  const order = [...tids];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return setTieDraw(c, order, 'app');
+}
+
+export function clearTieDraw(c, key) {
+  if (!c.tieBreak?.[key]) throw new RuleError('Não há sorteio registrado para esse empate.');
+  return edit(c, (s) => {
+    delete s.tieBreak[key];
+    return { message: 'Sorteio apagado. O empate volta a ficar pendente.' };
+  });
+}
+
+// ------------------------------------------------------------------ semifinais (RN-163, RN-164)
+
+/** Escolha do 1º colocado geral: jogar a 1ª (1) ou a 2ª (2) partida das semifinais; null = ainda não escolheu. */
+export function setLeaderSlot(c, slot) {
+  const v = slot === null || slot === '' ? null : Number(slot);
+  if (v !== null && v !== 1 && v !== 2) throw new RuleError('Escolha a 1ª ou a 2ª partida.');
+  const st = standings(c);
+  if (v !== null && !st.resolved) throw new RuleError('A escolha é do 1º colocado: termine a fase de grupos (e o sorteio, se houver) antes.');
+  return edit(c, (s) => {
+    s.leaderSlot = v;
+    // A escolha fica presa a quem a fez: se a classificação mudar e o 1º for outro, ela deixa de valer.
+    s.leaderTid = v ? st.rows[0].tid : null;
+    return { message: v ? `${teamName(s, st.rows[0].tid)} joga a ${v}ª partida das semifinais.` : 'Escolha da ordem das semifinais apagada.' };
+  });
+}
+
+function scoreOf(stored, home, away) {
+  const stale = played(stored) && (stored.home !== home || stored.away !== away);
+  const ok = played(stored) && !stale;
+  return { homeGoals: ok ? stored.homeGoals : null, awayGoals: ok ? stored.awayGoals : null, played: ok, stale };
+}
+
+/**
+ * Semifinais: SF1 = 1º x 4º, SF2 = 2º x 3º (o mais bem classificado como mandante). Empate no tempo normal →
+ * avança o mais bem classificado. Placar lançado com outras equipes (a classificação mudou depois) fica `stale`
+ * e não vale até ser relançado.
+ */
+export function semifinals(c) {
+  const st = standings(c);
+  if (!st.resolved) {
+    const reason = !st.complete
+      ? `Faltam ${c.group.length - st.playedCount} partida(s) da fase de grupos.`
+      : 'Há empate na classificação que precisa ser decidido por sorteio.';
+    return { ready: false, reason, leaderSlot: c.leaderSlot ?? null, matches: [] };
+  }
+  const pos = (n) => st.rows[n - 1].tid;
+  const defs = [
+    { id: 'sf1', label: '1º x 4º', home: pos(1), away: pos(4), homePos: 1, awayPos: 4 },
+    { id: 'sf2', label: '2º x 3º', home: pos(2), away: pos(3), homePos: 2, awayPos: 3 },
+  ];
+  const slot = c.leaderSlot && (!c.leaderTid || c.leaderTid === pos(1)) ? c.leaderSlot : null;
+  const matches = defs.map((d) => {
+    const sc = scoreOf(c.knockout[d.id], d.home, d.away);
+    let winner = null;
+    let decidedBy = null;
+    if (sc.played) {
+      if (sc.homeGoals !== sc.awayGoals) {
+        winner = sc.homeGoals > sc.awayGoals ? d.home : d.away;
+        decidedBy = 'placar';
+      } else {
+        winner = d.home; // empate: avança o de melhor campanha (1º ou 2º)
+        decidedBy = 'vantagem';
+      }
+    }
+    const order = slot ? (d.id === 'sf1' ? slot : 3 - slot) : null;
+    return { ...d, ...sc, order, winner, loser: winner ? (winner === d.home ? d.away : d.home) : null, decidedBy };
+  });
+  if (slot) matches.sort((a, b) => a.order - b.order);
+  return { ready: true, reason: '', leaderSlot: slot, leader: pos(1), matches };
+}
+
+/** Texto do que decidiu uma semifinal. */
+export function semifinalNote(c, m) {
+  if (!m.played) return '';
+  if (m.decidedBy === 'vantagem') return `Empate: avança ${teamName(c, m.winner)}, ${m.homePos}º colocado na fase de grupos.`;
+  return `${teamName(c, m.winner)} venceu e vai à final.`;
+}
+
+export function setSemifinalScore(c, id, homeGoals, awayGoals) {
+  if (id !== 'sf1' && id !== 'sf2') throw new RuleError('Semifinal não encontrada.');
+  const sf = semifinals(c);
+  if (!sf.ready) throw new RuleError(`As semifinais ainda não estão definidas. ${sf.reason}`);
+  const m = sf.matches.find((x) => x.id === id);
+  const hg = checkGoals(homeGoals);
+  const ag = checkGoals(awayGoals);
+  if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
+  return edit(c, (s) => {
+    s.knockout[id] = { home: m.home, away: m.away, homeGoals: hg, awayGoals: ag };
+    if (hg === null) return { message: `Placar da semifinal ${m.label} apagado.` };
+    const res = semifinals(s).matches.find((x) => x.id === id);
+    return { message: `Semifinal: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}. ${semifinalNote(s, res)}` };
+  });
+}
+
+// ------------------------------------------------------------------ final e pênaltis (RN-165)
+
+/**
+ * Situação da disputa de pênaltis. `pen`: { first: 'home'|'away', kicks: [{ side, scored }] }.
+ * 3 cobranças para cada lado (acaba antes se um lado não puder mais alcançar o outro); empate depois disso →
+ * cobranças alternadas, decididas quando, com o mesmo número de cobranças, um lado converte e o outro não.
+ */
+export function penaltyStatus(pen) {
+  const first = pen?.first === 'away' ? 'away' : 'home';
+  const second = first === 'home' ? 'away' : 'home';
+  const kicks = Array.isArray(pen?.kicks) ? pen.kicks : [];
+  const taken = { home: 0, away: 0 };
+  const goals = { home: 0, away: 0 };
+  let winner = null;
+  const N = CHAMP_RULES.initialPenalties;
+  for (const k of kicks) {
+    taken[k.side]++;
+    if (k.scored) goals[k.side]++;
+    winner = decide();
+    if (winner) break;
+  }
+  function decide() {
+    if (taken.home <= N && taken.away <= N) {
+      const left = { home: N - taken.home, away: N - taken.away };
+      if (goals.home > goals.away + left.away) return 'home';
+      if (goals.away > goals.home + left.home) return 'away';
+      return null;
+    }
+    // alternadas: só decide com o mesmo número de cobranças
+    if (taken.home === taken.away && goals.home !== goals.away) return goals.home > goals.away ? 'home' : 'away';
+    return null;
+  }
+  const next = winner ? null : taken[first] <= taken[second] ? first : second;
+  const sudden = taken.home > N || taken.away > N || (taken.home === N && taken.away === N && !winner);
+  return { first, kicks: kicks.slice(), taken, goals, next, decided: !!winner, winner, phase: sudden ? 'alternadas' : 'iniciais' };
+}
+
+/**
+ * A final: vencedores das semifinais (o da semifinal 1º x 4º como mandante). Empate no tempo normal → pênaltis.
+ * @returns {{ ready, reason, home, away, played, stale, homeGoals, awayGoals, needsPenalties, penalties, champion, runnerUp, decidedBy }}
+ */
+export function finalMatch(c) {
+  const sf = semifinals(c);
+  const byId = Object.fromEntries(sf.matches.map((m) => [m.id, m]));
+  if (!sf.ready || !byId.sf1?.winner || !byId.sf2?.winner) {
+    return { ready: false, reason: sf.ready ? 'Aguardando os placares das semifinais.' : sf.reason, played: false, champion: null, runnerUp: null };
+  }
+  const home = byId.sf1.winner;
+  const away = byId.sf2.winner;
+  const stored = c.knockout.final;
+  const sc = scoreOf(stored, home, away);
+  const needsPenalties = sc.played && sc.homeGoals === sc.awayGoals;
+  const penalties = needsPenalties ? penaltyStatus(stored.penalties) : null;
+  let champion = null;
+  let decidedBy = null;
+  if (sc.played && !needsPenalties) {
+    champion = sc.homeGoals > sc.awayGoals ? home : away;
+    decidedBy = 'placar';
+  } else if (penalties?.decided) {
+    champion = penalties.winner === 'home' ? home : away;
+    decidedBy = 'pênaltis';
+  }
+  return {
+    ready: true, reason: '', home, away, ...sc, needsPenalties, penalties,
+    champion, runnerUp: champion ? (champion === home ? away : home) : null, decidedBy,
+  };
+}
+
+export function setFinalScore(c, homeGoals, awayGoals) {
+  const f = finalMatch(c);
+  if (!f.ready) throw new RuleError(`A final ainda não está definida. ${f.reason}`);
+  const hg = checkGoals(homeGoals);
+  const ag = checkGoals(awayGoals);
+  if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
+  return edit(c, (s) => {
+    const prev = s.knockout.final;
+    const keepPens = hg !== null && hg === ag && prev.home === f.home && prev.away === f.away && prev.homeGoals === prev.awayGoals && played(prev);
+    s.knockout.final = {
+      home: f.home, away: f.away, homeGoals: hg, awayGoals: ag,
+      penalties: keepPens ? prev.penalties : { first: prev.penalties?.first === 'away' ? 'away' : 'home', kicks: [] },
+    };
+    if (hg === null) return { message: 'Placar da final apagado.' };
+    if (hg === ag) return { message: `Final empatada em ${hg} x ${ag}: decisão por pênaltis.` };
+    return { message: `${teamName(s, hg > ag ? f.home : f.away)} é campeã!` };
+  });
+}
+
+function penaltyEdit(c, fn) {
+  const f = finalMatch(c);
+  if (!f.needsPenalties) throw new RuleError('Os pênaltis só acontecem com a final empatada no tempo normal.');
+  return edit(c, (s) => fn(s, s.knockout.final.penalties || (s.knockout.final.penalties = { first: 'home', kicks: [] }), f));
+}
+
+/** Quem cobra primeiro (só antes da primeira cobrança). */
+export function setPenaltyFirst(c, side) {
+  if (side !== 'home' && side !== 'away') throw new RuleError('Escolha a equipe que cobra primeiro.');
+  return penaltyEdit(c, (s, pen, f) => {
+    if (pen.kicks.length) throw new RuleError('As cobranças já começaram: desfaça-as para trocar quem cobra primeiro.');
+    pen.first = side;
+    return { message: `${teamName(s, side === 'home' ? f.home : f.away)} cobra primeiro.` };
+  });
+}
+
+/** Registra a próxima cobrança (de quem é a vez): convertida ou perdida. */
+export function addPenaltyKick(c, scored) {
+  return penaltyEdit(c, (s, pen, f) => {
+    const st = penaltyStatus(pen);
+    if (st.decided) throw new RuleError('A disputa de pênaltis já terminou.');
+    pen.kicks.push({ side: st.next, scored: !!scored });
+    const after = penaltyStatus(pen);
+    const who = teamName(s, st.next === 'home' ? f.home : f.away);
+    const champ = after.decided ? ` ${teamName(s, after.winner === 'home' ? f.home : f.away)} é campeã nos pênaltis (${after.goals.home} x ${after.goals.away})!` : '';
+    return { message: `${who}: ${scored ? 'converteu' : 'perdeu'}.${champ}` };
+  });
+}
+
+export function undoPenaltyKick(c) {
+  return penaltyEdit(c, (s, pen) => {
+    if (!pen.kicks.length) throw new RuleError('Nenhuma cobrança para desfazer.');
+    pen.kicks.pop();
+    return { message: 'Última cobrança desfeita.' };
+  });
+}
+
+/** Campeão e vice (null enquanto a final não terminou). */
+export function podium(c) {
+  const f = finalMatch(c);
+  return { champion: f.champion || null, runnerUp: f.runnerUp || null, decidedBy: f.decidedBy || null };
+}
+
+// ------------------------------------------------------------------ goleiro menos vazado (RN-166)
+
+/** Todas as partidas com placar válido: fase de grupos, semifinais e final (tempo normal). */
+export function playedMatches(c) {
+  const out = c.group.filter(played).map((m) => ({ ...m, stage: 'Fase de grupos' }));
+  for (const m of semifinals(c).matches) if (m.played) out.push({ ...m, stage: 'Semifinal' });
+  const f = finalMatch(c);
+  if (f.ready && f.played) out.push({ id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, stage: 'Final' });
+  return out;
+}
+
+/**
+ * Ranking automático do goleiro menos vazado: gols sofridos pela equipe do goleiro titular nos placares lançados
+ * (tempo normal; pênaltis não contam). Ordem: menos gols sofridos; empate → mais jogos disputados; persistindo,
+ * mesma colocação. Equipe sem jogo ainda não entra.
+ */
+export function goalkeeperRanking(c) {
+  const acc = Object.fromEntries(c.teams.map((t) => [t.id, { conceded: 0, games: 0 }]));
+  for (const m of playedMatches(c)) {
+    acc[m.home].conceded += m.awayGoals;
+    acc[m.home].games++;
+    acc[m.away].conceded += m.homeGoals;
+    acc[m.away].games++;
+  }
+  const rows = c.teams
+    .filter((t) => acc[t.id].games > 0)
+    .map((t) => ({
+      tid: t.id, team: t.name, goalkeeper: t.goalkeeper, name: t.goalkeeper?.name || `Goleiro de ${t.name} (não informado)`,
+      conceded: acc[t.id].conceded, games: acc[t.id].games, average: Math.round((acc[t.id].conceded / acc[t.id].games) * 100) / 100,
+    }))
+    .sort((a, b) => a.conceded - b.conceded || b.games - a.games || a.name.localeCompare(b.name, 'pt-BR'));
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1];
+    r.position = prev && prev.conceded === r.conceded && prev.games === r.games ? prev.position : i + 1;
+  });
+  return rows;
+}
+
+// ------------------------------------------------------------------ artilharia (RN-167)
+
+/**
+ * Lança gols (manual) para um atleta de uma equipe. `who`: { pid?, name } ou texto. `delta` pode ser negativo
+ * (correção); chegando a 0, o atleta sai da lista. Sem assistências.
+ */
+export function addGoals(c, tid, who, delta = 1, players = []) {
+  if (!teamOf(c, tid)) throw new RuleError('Escolha a equipe do atleta.');
+  const ref = typeof who === 'string' ? athleteRef(who, players) : who?.name ? { pid: who.pid || null, name: normalizeName(who.name) } : null;
+  if (!ref) throw new RuleError('Informe o atleta que fez o gol.');
+  const d = Number(delta);
+  if (!Number.isInteger(d) || d === 0 || Math.abs(d) > CHAMP_RULES.maxGoals) throw new RuleError('Quantidade de gols inválida.');
+  return edit(c, (s) => {
+    s.scorers = s.scorers || [];
+    let e = s.scorers.find((x) => x.tid === tid && sameAthlete(x, ref));
+    if (!e) {
+      if (d < 0) throw new RuleError(`${ref.name} não tem gols lançados.`);
+      e = { id: newId('g'), pid: ref.pid, name: ref.name, tid, goals: 0 };
+      s.scorers.push(e);
+    }
+    if (e.goals + d < 0) throw new RuleError(`${e.name} tem só ${e.goals} gol(s) lançado(s).`);
+    e.goals += d;
+    if (e.goals === 0) s.scorers = s.scorers.filter((x) => x !== e);
+    const total = e.goals;
+    return { message: d > 0 ? `⚽ ${ref.name} (${teamName(s, tid)}): ${total} gol(s).` : `Gol retirado de ${ref.name}: agora ${total}.`, warnings: scorerWarnings(s) };
+  });
+}
+
+export function removeScorer(c, id) {
+  if (!(c.scorers || []).some((x) => x.id === id)) throw new RuleError('Lançamento não encontrado.');
+  return edit(c, (s) => {
+    const e = s.scorers.find((x) => x.id === id);
+    s.scorers = s.scorers.filter((x) => x.id !== id);
+    return { message: `${e.name} retirado da artilharia.` };
+  });
+}
+
+/** Artilharia: mais gols primeiro; empate na mesma colocação (ordem alfabética só para exibir). */
+export function scorerRanking(c) {
+  const rows = (c.scorers || [])
+    .filter((x) => x.goals > 0)
+    .map((x) => ({ ...x, team: teamName(c, x.tid) }))
+    .sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name, 'pt-BR'));
+  rows.forEach((r, i) => {
+    r.position = i && rows[i - 1].goals === r.goals ? rows[i - 1].position : i + 1;
+  });
+  return rows;
+}
+
+/** Avisos: gols lançados para uma equipe acima do total de gols dela nos placares. */
+export function scorerWarnings(c) {
+  const scored = Object.fromEntries(c.teams.map((t) => [t.id, 0]));
+  for (const m of playedMatches(c)) {
+    scored[m.home] += m.homeGoals;
+    scored[m.away] += m.awayGoals;
+  }
+  const out = [];
+  for (const t of c.teams) {
+    const launched = (c.scorers || []).filter((x) => x.tid === t.id).reduce((a, x) => a + x.goals, 0);
+    if (launched > scored[t.id]) out.push(`${t.name}: ${launched} gol(s) lançado(s) na artilharia, mas ${scored[t.id]} nos placares.`);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ destaque (RN-168)
+
+/** Destaque eleito pelos cabeças de chave (manual): atleta, equipe, votos e observações. `data` null apaga. */
+export function setHighlight(c, data, players = []) {
+  if (data === null) {
+    return edit(c, (s) => {
+      s.highlight = null;
+      return { message: 'Destaque apagado.' };
+    });
+  }
+  const ref = athleteRef(data?.name, players);
+  if (!ref) throw new RuleError('Informe o atleta eleito destaque.');
+  const tid = data.tid || null;
+  if (tid && !teamOf(c, tid)) throw new RuleError('Equipe não encontrada.');
+  const votes = String(data.votes ?? '').trim();
+  const notes = String(data.notes ?? '').trim();
+  if (votes.length > 300 || notes.length > 500) throw new RuleError('Texto muito longo nos votos ou nas observações.');
+  return edit(c, (s) => {
+    s.highlight = { pid: ref.pid, name: ref.name, tid, votes, notes, at: nowIso() };
+    return { message: `🌟 Destaque: ${ref.name}.` };
+  });
+}
+
+/** Atletas de todas as equipes (para escolher artilheiro e destaque), sem repetir. */
+export function championshipAthletes(c) {
+  const out = [];
+  for (const t of c.teams) {
+    for (const p of [t.goalkeeper, ...t.roster].filter(Boolean)) {
+      if (!out.some((x) => sameAthlete(x, p) && x.tid === t.id)) out.push({ ...p, tid: t.id, team: t.name });
+    }
+  }
+  return out;
+}

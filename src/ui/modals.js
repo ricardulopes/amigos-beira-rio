@@ -7,6 +7,7 @@ import {
   usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText, lineInPlay, MAX_LINE_PLAYERS,
 } from '../domain/index.js';
 import { pixBlock } from './views.js';
+import { championshipModal } from './championship.js';
 
 function shell(title, body, footer = '', cls = '') {
   return `<div class="modal-back" data-act="modal-close-bg">
@@ -83,7 +84,7 @@ export function renderModal() {
       if (m.after) return shell(m.title, `<p>${esc(m.text)}</p><ul class="warn-list">${m.list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="muted small">${esc(m.after)}</p>`, '<button class="btn primary" data-act="modal-close">Entendi</button>');
       return shell(m.title, `${m.list ? `<ul class="warn-list">${m.list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}`, '<button class="btn primary" data-act="modal-close">Entendi</button>');
     default:
-      return '';
+      return m.type.startsWith('champ') ? championshipModal(m) : ''; // aba Campeonato (RN-159 a RN-168)
   }
 }
 

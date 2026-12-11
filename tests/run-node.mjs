@@ -14,6 +14,7 @@ import './theme.test.js';
 import './caixa.test.js';
 import './retirada.test.js';
 import './names.test.js';
+import './championship.test.js';
 import './isolation.test.js';
 
 const results = await runAll();

@@ -13,7 +13,11 @@ import {
   rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
+  createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
+  setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
+  createRng, defaultChampionshipTitle,
 } from '../domain/index.js';
+import { championshipView, currentChampionship } from './championship.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
 import { initCloud, login, logout, changePin, unlockStars, changeStarsPin, pullAll, flush, cloud } from '../cloud/sync.js';
 
@@ -113,6 +117,7 @@ function view() {
   if (r.startsWith('/historico/')) return historyDetailView(r.split('/')[2]);
   if (r === '/ajustes') return settingsView();
   if (r === '/caixa') return financeView();
+  if (r === '/campeonato') return championshipView();
   return homeView();
 }
 
@@ -234,10 +239,13 @@ function commitPlayer(m, p) {
  * pelo ID do atleta. Só altera `app.db`; quem chama grava com save(), que envia as peladas mudadas para a nuvem.
  */
 function propagateNames() {
-  const r = reconcileNames({ players: app.db.players, sessions: app.db.sessions, finance: app.db.settings?.finance || null });
+  const r = reconcileNames({
+    players: app.db.players, sessions: app.db.sessions, finance: app.db.settings?.finance || null, championships: app.db.championships || [],
+  });
   if (r.changed) {
     app.db.sessions = r.sessions;
     if (r.report.finance.fields) app.db.settings = { ...app.db.settings, finance: r.finance };
+    if (r.report.championships.fields) app.db.championships = r.championships;
   }
   return r.report;
 }
@@ -306,6 +314,7 @@ const FREE_ACTIONS = new Set([
   'm-set', 'm-qty', 'm-pos', 'm-type', 'pick', 'roster-official', 'roster-current', 'roster-preview',
   'ftab', 'fsem', 'frank', 'fpay-pick', 'stmt-pick', 'stmt-clear', 'pix-open', 'pix-copy', 'go-caixa', 'cb-sort',
   'theme-toggle', 'theme-set', // aparência só deste aparelho (RN-151)
+  'ctab', 'champ-pick', // campeonato: trocar de aba e de campeonato (só leitura)
 ]);
 
 /** Ajustes e seleção de presentes (campos de formulário) também são do administrador. */
@@ -382,9 +391,181 @@ function cleanSelection() {
   st.selected = st.selected.filter((id) => app.db.players.some((p) => p.id === id));
 }
 
+// ------------------------------------------------------------------ campeonato (RN-159 a RN-168)
+
+/**
+ * Aplica um comando do domínio ao campeonato aberto e grava (local + fila da nuvem, tabela própria).
+ * Erro de regra: aparece na janela aberta do campeonato ou como aviso. Nada da pelada/caixa é tocado.
+ */
+function champExec(fn) {
+  const c = currentChampionship();
+  if (!c) return null;
+  try {
+    const res = fn(c);
+    app.db.championships = (app.db.championships || []).map((x) => (x.id === res.state.id ? res.state : x));
+    if (!save()) return null;
+    app.ui.modal = null;
+    if (res.warnings?.length) {
+      app.ui.modal = { type: 'info', title: res.message || 'Atenção', list: res.warnings };
+      render();
+    } else if (res.message) toast(res.message, 'ok');
+    else render();
+    return res;
+  } catch (e) {
+    const msg = e instanceof RuleError ? e.message : `Operação cancelada: ${e.message}`;
+    if (!(e instanceof RuleError)) console.error(e);
+    if (app.ui.modal?.type?.startsWith('champ')) {
+      app.ui.modal.error = msg;
+      render();
+    } else toast(msg, 'error', 5000);
+    return null;
+  }
+}
+
+/** Placar de qualquer partida: g1…g6 (grupos), sf1/sf2 (semifinais) ou final. */
+function champScore(c, id, h, a) {
+  if (id === 'final') return setFinalScore(c, h, a);
+  if (id === 'sf1' || id === 'sf2') return setSemifinalScore(c, id, h, a);
+  return setGroupScore(c, id, h, a);
+}
+
+function champConfirm(title, text, okText, fn) {
+  openModal('confirm', { title, text, okText, danger: true, onOk: () => champExec(fn) });
+}
+
+const champActions = {
+  ctab: (d) => {
+    app.ui.champTab = d.tab;
+    render();
+  },
+  'champ-pick': (d) => {
+    app.ui.champId = d.id;
+    render();
+  },
+  'champ-new': () => openModal('champNew', { title: defaultChampionshipTitle(), error: '' }),
+  'champ-create': () => {
+    const m = app.ui.modal;
+    try {
+      const c = createChampionship({ title: m.title });
+      app.db.championships = [...(app.db.championships || []), c];
+      if (!save()) return;
+      app.ui.champId = c.id;
+      app.ui.champTab = 'equipes';
+      app.ui.modal = null;
+      toast(`${c.title} criado. Cadastre as 4 equipes.`, 'ok');
+    } catch (e) {
+      m.error = e.message;
+      render();
+    }
+  },
+  'champ-edit': () => openModal('champEdit', { title: currentChampionship()?.title || '', error: '' }),
+  'champ-rename': () => champExec((c) => renameChampionship(c, app.ui.modal.title)),
+  'champ-del': () => {
+    const c = currentChampionship();
+    openModal('confirm', {
+      title: 'Excluir campeonato',
+      text: `"${c.title}" será apagado de todos os aparelhos (equipes, placares, artilharia e destaque). As peladas e o caixa não são afetados.`,
+      okText: 'Excluir',
+      danger: true,
+      onOk: () => {
+        app.db.championships = (app.db.championships || []).filter((x) => x.id !== c.id);
+        if (!save()) return;
+        app.ui.champId = null;
+        app.ui.modal = null;
+        toast('Campeonato excluído.', 'ok');
+      },
+    });
+  },
+  'cteam-edit': (d) => {
+    const t = teamOf(currentChampionship(), d.tid);
+    const isSeed = (p) => t.seed && (p.pid ? p.pid === t.seed.pid : p.name === t.seed.name);
+    openModal('champTeam', {
+      tid: t.id, name: t.name, seed: t.seed?.name || '', goalkeeper: t.goalkeeper?.name || '',
+      roster: t.roster.filter((p) => !isSeed(p)).map((p) => p.name).join('\n'), error: '',
+    });
+  },
+  'cteam-save': () => {
+    const m = app.ui.modal;
+    champExec((c) => setTeam(c, m.tid, m, app.db.players));
+  },
+  'cteams-paste': () => openModal('champPaste', { text: teamsText(currentChampionship()), error: '' }),
+  'cteams-apply': () => champExec((c) => applyTeamsText(c, app.ui.modal.text, app.db.players)),
+  cscore: (d) => {
+    const c = currentChampionship();
+    let x;
+    if (d.id === 'final') {
+      const f = finalMatch(c);
+      if (!f.ready) return toast(f.reason, 'error');
+      x = { home: f.home, away: f.away, hg: f.played ? f.homeGoals : 0, ag: f.played ? f.awayGoals : 0, played: f.played, title: 'Placar da final' };
+    } else if (d.id === 'sf1' || d.id === 'sf2') {
+      const s = semifinals(c).matches.find((m) => m.id === d.id);
+      if (!s) return toast('As semifinais ainda não estão definidas.', 'error');
+      x = { home: s.home, away: s.away, hg: s.played ? s.homeGoals : 0, ag: s.played ? s.awayGoals : 0, played: s.played, title: `Semifinal ${s.label}` };
+    } else {
+      const g = c.group.find((m) => m.id === d.id);
+      const played = Number.isInteger(g.homeGoals);
+      x = { home: g.home, away: g.away, hg: played ? g.homeGoals : 0, ag: played ? g.awayGoals : 0, played, title: `${g.round}ª rodada` };
+    }
+    openModal('champScore', { id: d.id, ...x, error: '' });
+  },
+  'cs-step': (d) => {
+    const m = app.ui.modal;
+    m[d.side] = Math.max(0, Math.min(99, m[d.side] + Number(d.d)));
+    render();
+  },
+  'cscore-save': () => {
+    const m = app.ui.modal;
+    champExec((c) => champScore(c, m.id, m.hg, m.ag));
+  },
+  'cscore-clear': () => {
+    const m = app.ui.modal;
+    const c = currentChampionship();
+    champConfirm('Apagar placar', `Apagar o placar de ${teamName(c, m.home)} x ${teamName(c, m.away)}? A classificação e os prêmios automáticos são recalculados.`, 'Apagar',
+      (cc) => champScore(cc, m.id, null, null));
+  },
+  clead: (d) => champExec((c) => setLeaderSlot(c, d.v === '' ? null : Number(d.v))),
+  'clots-draw': (d) => champExec((c) => drawTie(c, d.key.split('|'), createRng())),
+  'clots-manual': (d) => openModal('champLots', { tids: d.key.split('|'), order: [], error: '' }),
+  'clots-pick': (d) => {
+    const m = app.ui.modal;
+    if (!m.order.includes(d.tid)) m.order.push(d.tid);
+    render();
+  },
+  'clots-reset': () => {
+    app.ui.modal.order = [];
+    render();
+  },
+  'clots-save': () => champExec((c) => setTieDraw(c, app.ui.modal.order, 'manual')),
+  'clots-clear': (d) => champConfirm('Apagar sorteio', 'O empate volta a ficar pendente até um novo sorteio ser registrado.', 'Apagar', (c) => clearTieDraw(c, d.key)),
+  cpen: (d) => champExec((c) => addPenaltyKick(c, d.v === '1')),
+  'cpen-undo': () => champExec((c) => undoPenaltyKick(c)),
+  'cpen-first': (d) => champExec((c) => setPenaltyFirst(c, d.side)),
+  'cgoal-new': () => openModal('champGoal', { tid: null, name: '', qty: 1, error: '' }),
+  'cgoal-qty': (d) => {
+    const m = app.ui.modal;
+    m.qty = Math.max(1, Math.min(20, m.qty + Number(d.d)));
+    render();
+  },
+  'cgoal-save': () => {
+    const m = app.ui.modal;
+    champExec((c) => addGoals(c, m.tid, m.name, m.qty, app.db.players));
+  },
+  cgoal: (d) => {
+    const e = (currentChampionship()?.scorers || []).find((x) => x.id === d.id);
+    if (e) champExec((c) => addGoals(c, e.tid, { pid: e.pid, name: e.name }, Number(d.d)));
+  },
+  'chl-edit': () => {
+    const h = currentChampionship()?.highlight;
+    openModal('champHl', { name: h?.name || '', tid: h?.tid || '', votes: h?.votes || '', notes: h?.notes || '', error: '' });
+  },
+  'chl-save': () => champExec((c) => setHighlight(c, app.ui.modal, app.db.players)),
+  'chl-clear': () => champConfirm('Apagar destaque', 'O destaque lançado será apagado.', 'Apagar', (c) => setHighlight(c, null)),
+};
+
 // ------------------------------------------------------------------ ações
 
 const actions = {
+  ...champActions,
   'pin-ok': () => pinOk(),
   'admin-toggle': () => {
     if (adminActive()) {

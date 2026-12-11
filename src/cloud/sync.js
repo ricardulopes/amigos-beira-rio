@@ -8,7 +8,11 @@ import {
   stateFingerprint, isOwnLostWrite, stableStringify,
 } from './diff.js';
 
-const K = { outbox: 'pelada.outbox', versions: 'pelada.versions', token: 'pelada.admin.token', stars: 'pelada.admin.stars' };
+const K = {
+  outbox: 'pelada.outbox', versions: 'pelada.versions', champVersions: 'pelada.versions.campeonatos', token: 'pelada.admin.token', stars: 'pelada.admin.stars',
+};
+/** Erro de banco ainda sem a tabela/função (schema.sql antigo no Supabase). */
+const NOT_CONFIGURED = /function .* does not exist|Could not find the function|relation .* does not exist|schema cache|Could not find the table|ainda não foi configurado/i;
 const RETRY_MS = 20000;
 
 const read = (k, fallback) => {
@@ -37,6 +41,7 @@ let hooks = null; // { getDb, setDb, cache, onStatus }
 let baseline = null;
 let ob = emptyOutbox();
 let versions = {};
+let champVersions = {}; // versão da nuvem de cada campeonato (tabela própria, RN-159)
 let flushing = false;
 let retryTimer = null;
 
@@ -48,6 +53,7 @@ export const cloud = {
   lastSync: null,
   error: '',
   needLogin: false,
+  champMissing: false, // a tabela de campeonatos ainda não existe no Supabase (rodar schema.sql)
 };
 
 function status(patch = {}) {
@@ -58,6 +64,7 @@ function status(patch = {}) {
 function persistQueue() {
   write(K.outbox, ob);
   write(K.versions, versions);
+  write(K.champVersions, champVersions);
   status();
 }
 
@@ -183,7 +190,7 @@ export function track(db) {
   const d = diffDb(baseline, db);
   if (isEmptyDiff(d)) return true;
   if (!adminSession()) return false;
-  ob = addToOutbox(ob, d, versions, appStateOf(baseline));
+  ob = addToOutbox(ob, d, versions, appStateOf(baseline), champVersions);
   baseline = clone(db);
   persistQueue();
   flush();
@@ -278,6 +285,7 @@ export async function flush() {
       persistQueue();
     }
     if (ob.appState) await sendAppState(t.token);
+    await sendChampionships(t.token);
     status({ lastSync: new Date().toISOString(), error: '', online: true, needLogin: false });
   } catch (e) {
     status({ error: e.message });
@@ -322,6 +330,62 @@ async function sendAppState(token) {
     return;
   }
   throw new Error('Outro administrador está gravando as configurações agora. Tentando de novo em instantes.');
+}
+
+/**
+ * Campeonatos (RN-159 a RN-168): tabela própria `campeonatos`, com versão como as peladas. Banco ainda sem a tabela
+ * (schema.sql antigo): o campeonato fica guardado neste aparelho e na fila, sem atrapalhar peladas e caixa.
+ */
+async function sendChampionships(token) {
+  if (cloud.champMissing || !(Object.keys(ob.champs || {}).length || (ob.champsDeleted || []).length)) return;
+  try {
+    for (const id of [...(ob.champsDeleted || [])]) {
+      await rpc('admin_delete_campeonato', { p_token: token, p_id: id });
+      ob.champsDeleted = ob.champsDeleted.filter((x) => x !== id);
+      delete champVersions[id];
+      persistQueue();
+    }
+    for (const id of Object.keys(ob.champs || {})) {
+      const c = (hooks.getDb().championships || []).find((x) => x.id === id);
+      if (!c) {
+        delete ob.champs[id];
+        continue;
+      }
+      const sentJson = JSON.stringify(c);
+      const res = await rpc('admin_save_campeonato', { p_token: token, p_campeonato: c, p_base_version: ob.champs[id] });
+      if (res?.ok) {
+        champVersions[id] = res.version;
+        const cur = (hooks.getDb().championships || []).find((x) => x.id === id);
+        if (cur && JSON.stringify(cur) !== sentJson) ob.champs[id] = res.version; // mudou durante o envio
+        else delete ob.champs[id];
+      } else if (res?.conflict) await resolveChampConflict(id, c, res.message);
+      persistQueue();
+    }
+  } catch (e) {
+    if (!NOT_CONFIGURED.test(e.message)) throw e;
+    status({ champMissing: true });
+  }
+}
+
+/** Outro admin gravou o campeonato antes: vale a nuvem (a versão deste aparelho fica guardada como cópia). */
+async function resolveChampConflict(id, localState, message) {
+  const { data } = await client.from('campeonatos').select('id,version,state').eq('id', id).maybeSingle();
+  if (data && stableStringify(data.state) === stableStringify(localState)) {
+    // era o nosso próprio envio (a resposta se perdeu quando o sinal caiu): só adota a versão
+    champVersions[id] = data.version;
+    delete ob.champs[id];
+    return;
+  }
+  delete ob.champs[id];
+  write(`pelada.conflito.campeonato.${id}`, { at: new Date().toISOString(), state: localState });
+  applyRemote((db) => {
+    db.championships = (db.championships || []).filter((c) => c.id !== id);
+    if (data) {
+      db.championships.push(data.state);
+      champVersions[id] = data.version;
+    } else delete champVersions[id];
+  });
+  hooks.onConflict?.(`${message || 'Conflito no campeonato.'} Ficou valendo a versão da nuvem; a deste aparelho foi guardada como cópia.`);
 }
 
 function scheduleRetry() {
@@ -374,13 +438,18 @@ export async function pullAll() {
     ]);
     const err = pl.error || pe.error || st.error;
     if (err) throw rpcError(err);
+    // Campeonatos à parte: sem a tabela (schema.sql antigo), os campeonatos locais ficam como estão.
+    const ch = await client.from('campeonatos').select('id,version,state').order('created_at');
+    status({ champMissing: !!ch.error });
     const remote = {
       players: pl.data.map(rowToPlayer),
       peladas: pe.data,
       appState: st.data ? { settings: st.data.settings, setup: st.data.setup, activeSessionId: st.data.active_pelada_id } : null,
+      ...(ch.error ? {} : { championships: ch.data }),
     };
-    const { db, versions: v } = mergeRemote(hooks.getDb(), remote, ob, versions);
+    const { db, versions: v, champVersions: cv } = mergeRemote(hooks.getDb(), remote, ob, versions, champVersions);
     versions = v;
+    champVersions = cv;
     hooks.setDb(db);
     baseline = clone(db);
     hooks.cache(db);
@@ -416,6 +485,21 @@ function onPeladaChange(payload) {
   write(K.versions, versions);
 }
 
+function onChampChange(payload) {
+  const id = payload.new?.id || payload.old?.id;
+  if (!id || id in (ob.champs || {}) || (ob.champsDeleted || []).includes(id)) return;
+  if (payload.eventType !== 'DELETE' && champVersions[id] >= payload.new.version) return; // já temos esta versão
+  applyRemote((db) => {
+    db.championships = (db.championships || []).filter((c) => c.id !== id);
+    if (payload.eventType === 'DELETE') delete champVersions[id];
+    else {
+      db.championships.push(payload.new.state);
+      champVersions[id] = payload.new.version;
+    }
+  });
+  write(K.champVersions, champVersions);
+}
+
 function onAppStateChange(payload) {
   if (ob.appState || payload.eventType === 'DELETE') return;
   const r = payload.new;
@@ -434,6 +518,7 @@ export function initCloud(h) {
   hooks = h;
   ob = { ...emptyOutbox(), ...read(K.outbox, {}) };
   versions = read(K.versions, {});
+  champVersions = read(K.champVersions, {});
   baseline = clone(h.getDb());
   status({ needLogin: outboxSize(ob) > 0 && !adminSession() });
   const lib = typeof window !== 'undefined' ? window.supabase : null;
@@ -451,6 +536,8 @@ export function initCloud(h) {
       status({ realtime: s === 'SUBSCRIBED' });
       if (s === 'SUBSCRIBED' && cloud.connected) pullAll(); // reconectou: pega o que perdeu
     });
+  // Canal separado: se a tabela de campeonatos ainda não existir, o canal principal (peladas, caixa) não é afetado.
+  client.channel('abr-campeonatos').on('postgres_changes', { event: '*', schema: 'public', table: 'campeonatos' }, onChampChange).subscribe();
   window.addEventListener('online', () => {
     status({ online: true });
     pullAll();

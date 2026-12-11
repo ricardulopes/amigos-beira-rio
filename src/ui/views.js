@@ -46,12 +46,13 @@ export function tabbar() {
   const s = activeSession();
   const r = app.ui.route;
   const tab = (to, ic, label, extra = '') =>
-    `<a href="#${to}" class="tab ${r === to || (to !== '/' && r.startsWith(to)) ? 'on' : ''}">${icon(ic)}<span>${label}</span>${extra}</a>`;
+    `<a href="#${to}" class="tab ${label.length > 9 ? 'long' : ''} ${r === to || (to !== '/' && r.startsWith(to)) ? 'on' : ''}">${icon(ic)}<span>${label}</span>${extra}</a>`;
   return `<nav class="tabbar">
     ${tab('/', 'home', 'Início')}
     ${tab('/jogadores', 'users', 'Jogadores')}
     ${tab(s ? '/partida' : '/nova', 'ball', 'Pelada', s && s.status === 'live' ? '<i class="live-dot"></i>' : '')}
     ${tab('/caixa', 'coin', 'Caixa')}
+    ${tab('/campeonato', 'trophy', 'Campeonato')}
     ${tab('/historico', 'clock', 'Histórico')}
     ${tab('/ajustes', 'gear', 'Ajustes')}
   </nav>`;

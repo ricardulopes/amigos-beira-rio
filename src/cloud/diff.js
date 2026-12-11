@@ -8,11 +8,13 @@ const json = (x) => JSON.stringify(x ?? null);
 
 export function emptyOutbox() {
   // appStateBase: configurações como estavam (vindas da nuvem) quando a 1ª mudança local pendente foi feita.
-  return { players: [], playersDeleted: [], peladas: {}, peladasDeleted: [], appState: false, appStateBase: null };
+  // champs: campeonatos (RN-159 a RN-168), com a versão da nuvem em que a mudança se baseou, como as peladas.
+  return { players: [], playersDeleted: [], peladas: {}, peladasDeleted: [], appState: false, appStateBase: null, champs: {}, champsDeleted: [] };
 }
 
 export function outboxSize(ob) {
-  return ob.players.length + ob.playersDeleted.length + Object.keys(ob.peladas).length + ob.peladasDeleted.length + (ob.appState ? 1 : 0);
+  return ob.players.length + ob.playersDeleted.length + Object.keys(ob.peladas).length + ob.peladasDeleted.length + (ob.appState ? 1 : 0)
+    + Object.keys(ob.champs || {}).length + (ob.champsDeleted || []).length;
 }
 
 /** Configurações sincronizadas (uma linha só no Supabase). */
@@ -25,7 +27,7 @@ export function appStateOf(db) {
  * @returns {{players: string[], playersDeleted: string[], peladas: string[], peladasDeleted: string[], appState: boolean}}
  */
 export function diffDb(prev, next) {
-  const out = { players: [], playersDeleted: [], peladas: [], peladasDeleted: [], appState: false };
+  const out = { players: [], playersDeleted: [], peladas: [], peladasDeleted: [], appState: false, champs: [], champsDeleted: [] };
   const prevP = new Map((prev.players || []).map((p) => [p.id, json(p)]));
   const nextP = new Map((next.players || []).map((p) => [p.id, json(p)]));
   for (const [id, j] of nextP) if (prevP.get(id) !== j) out.players.push(id);
@@ -35,11 +37,17 @@ export function diffDb(prev, next) {
   for (const [id, j] of nextS) if (prevS.get(id) !== j) out.peladas.push(id);
   for (const id of prevS.keys()) if (!nextS.has(id)) out.peladasDeleted.push(id);
   out.appState = json(appStateOf(prev)) !== json(appStateOf(next));
+  // Campeonatos ficam numa tabela própria: nunca entram nas configurações (caixa/cashback) nem nas peladas.
+  const prevC = new Map((prev.championships || []).map((c) => [c.id, json(c)]));
+  const nextC = new Map((next.championships || []).map((c) => [c.id, json(c)]));
+  for (const [id, j] of nextC) if (prevC.get(id) !== j) out.champs.push(id);
+  for (const id of prevC.keys()) if (!nextC.has(id)) out.champsDeleted.push(id);
   return out;
 }
 
 export function isEmptyDiff(d) {
-  return !d.players.length && !d.playersDeleted.length && !d.peladas.length && !d.peladasDeleted.length && !d.appState;
+  return !d.players.length && !d.playersDeleted.length && !d.peladas.length && !d.peladasDeleted.length && !d.appState
+    && !(d.champs || []).length && !(d.champsDeleted || []).length;
 }
 
 /**
@@ -47,8 +55,18 @@ export function isEmptyDiff(d) {
  * mudança se baseou (a PRIMEIRA, para detectar conflito com outro admin). O conteúdo enviado é sempre
  * o estado atual do aparelho no momento do envio.
  */
-export function addToOutbox(ob, d, versions = {}, appStateBase = null) {
+export function addToOutbox(ob, d, versions = {}, appStateBase = null, champVersions = {}) {
   const o = JSON.parse(JSON.stringify(ob));
+  o.champs = o.champs || {};
+  o.champsDeleted = o.champsDeleted || [];
+  for (const id of d.champs || []) {
+    if (!(id in o.champs)) o.champs[id] = champVersions[id] ?? 0;
+    o.champsDeleted = o.champsDeleted.filter((x) => x !== id);
+  }
+  for (const id of d.champsDeleted || []) {
+    delete o.champs[id];
+    if (!o.champsDeleted.includes(id)) o.champsDeleted.push(id);
+  }
   if (d.appState && !o.appState) o.appStateBase = appStateBase ? JSON.parse(JSON.stringify(appStateBase)) : null;
   for (const id of d.players) {
     if (!o.players.includes(id)) o.players.push(id);
@@ -92,12 +110,24 @@ export function playerToRow(p) {
  * Junta o que veio da nuvem com o banco local, respeitando o que está pendente na fila (`ob`):
  * item pendente fica com a versão local; o resto passa a ser igual à nuvem (inclusive exclusões).
  * @param {object} local banco local
- * @param {{players?: object[], peladas?: {id, version, state}[], appState?: object|null}} remote só as partes recebidas
- * @returns {{db: object, versions: object}}
+ * @param {{players?: object[], peladas?: {id, version, state}[], appState?: object|null, championships?: {id, version, state}[]}} remote
+ *   só as partes recebidas (sem `championships` = tabela de campeonatos ainda não criada: os locais ficam como estão)
+ * @returns {{db: object, versions: object, champVersions: object}}
  */
-export function mergeRemote(local, remote, ob, versions = {}) {
+export function mergeRemote(local, remote, ob, versions = {}, champVersions = {}) {
   const db = { ...local };
   const v = { ...versions };
+  const cv = { ...champVersions };
+  if (remote.championships) {
+    const up = new Set(Object.keys(ob.champs || {}));
+    const del = new Set(ob.champsDeleted || []);
+    db.championships = dedupeById([
+      ...remote.championships.filter((r) => !up.has(r.id) && !del.has(r.id)).map((r) => r.state),
+      ...(local.championships || []).filter((c) => up.has(c.id)),
+    ]);
+    for (const id of Object.keys(cv)) if (!remote.championships.some((r) => r.id === id)) delete cv[id];
+    for (const r of remote.championships) cv[r.id] = r.version;
+  }
   if (remote.players) {
     const up = new Set(ob.players);
     const del = new Set(ob.playersDeleted);
@@ -122,7 +152,7 @@ export function mergeRemote(local, remote, ob, versions = {}) {
     db.setup = remote.appState.setup ?? null;
     db.activeSessionId = remote.appState.activeSessionId ?? null;
   }
-  return { db, versions: v };
+  return { db, versions: v, champVersions: cv };
 }
 
 // ------------------------------------------------------------------ mescla das configurações (RN-133)

@@ -22,6 +22,7 @@
 //   roster      importação da base de atletas em lote (lista em texto)
 //   finance     presenças, pagamentos do dia, cashback, aportes, rankings semestrais, Pix e reset de testes
 //   names       nome atual do cadastro propagado a todo o histórico pelo ID do atleta (RN-154)
+//   championship campeonato semestral (4 equipes): grupos, desempate, semifinais, final/pênaltis, prêmios (RN-159 a RN-168)
 
 export * from './constants.js';
 export { isValidStars, sumStars, mean, median, range, formatStars, starsText } from './stars.js';
@@ -64,3 +65,10 @@ export {
   CALL_PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf,
 } from './finance.js';
 export { reconcileNames, namesReportSummary } from './names.js';
+export {
+  CHAMP_RULES, TIEBREAK_CRITERIA, CHAMP_QUICK, CHAMP_REGULATION, GROUP_FIXTURES, defaultChampionshipTitle, createChampionship, validateChampionship,
+  renameChampionship, teamOf, teamName, athleteRef, parseNameList, setTeam, parseTeamsText, applyTeamsText, teamsText,
+  setGroupScore, standings, tiebreakNotes, tieKey, setTieDraw, drawTie, clearTieDraw,
+  setLeaderSlot, semifinals, semifinalNote, setSemifinalScore, penaltyStatus, finalMatch, setFinalScore, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, podium,
+  playedMatches, goalkeeperRanking, addGoals, removeScorer, scorerRanking, scorerWarnings, setHighlight, championshipAthletes,
+} from './championship.js';
