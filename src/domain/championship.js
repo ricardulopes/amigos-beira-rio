@@ -18,7 +18,7 @@ export const CHAMP_RULES = {
   points: { win: 3, draw: 1, loss: 0 },
   initialPenalties: 3,
   maxGoals: 99,
-  maxNameLength: 24, // nome do time (a 2ª linha, abaixo do "Time N" fixo), sem reticências
+  maxNameLength: 60, // nome do time (2ª linha, abaixo do "Time N"); nomes longos quebram linha, sem reticências
 };
 
 /** Critérios de desempate da fase de grupos, nesta ordem (RN-162). */

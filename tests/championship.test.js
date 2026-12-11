@@ -878,7 +878,7 @@ suite('Campeonato — "Time N" fixo, nome do time em campo próprio e 3 linhas (
     // o número não muda, mesmo se alguém digitar outro "Time N" no nome
     c = d.setTeam(c, 't4', { nick: 'Time 9 (Imbatíveis)' }, PL).state;
     assert.equal(d.teamParts(c, 't4').label, 'Time 4');
-    assert.throws(() => d.setTeam(c, 't1', { nick: 'x'.repeat(25) }), /máx\. 24/);
+    assert.throws(() => d.setTeam(c, 't1', { nick: 'x'.repeat(61) }), /máx\. 60/);
   });
 
   test('Nome antigo com parênteses vira nome do time sem perder nada', async () => {
@@ -1021,5 +1021,35 @@ suite('Campeonato — lances: gol, assistência e gol contra; artilharia e menç
     const light = vars(css.match(/:root \{([\s\S]*?)\}/)[1]);
     const dark = vars(css.match(/:root\[data-theme="dark"\] \{([\s\S]*?)\}/)[1]);
     for (const [n, v] of [['claro', light], ['escuro', dark]]) assert.ok(ratio(v['goal-fg'], v.surface) >= 4.5, `verde do gol no tema ${n}`);
+  });
+});
+
+suite('Campeonato — nome do time longo (até 60 caracteres)', () => {
+  test('"Tudo Nosso Nada Deles FC" e nomes maiores são salvos e exibidos inteiros', async () => {
+    const d = await import('../src/domain/index.js');
+    const longo = 'Tudo Nosso Nada Deles FC';
+    const maior = 'Associação Atlética Tudo Nosso Nada Deles Futebol Clube 2026'; // 60 caracteres
+    assert.equal(maior.length, 60);
+    let c = d.setTeam(d.createChampionship(), 't2', { nick: longo }).state;
+    assert.deepEqual(d.teamParts(c, 't2'), { label: 'Time 2', nick: longo, seed: '' });
+    assert.equal(d.teamName(c, 't2'), `Time 2 (${longo})`);
+    c = d.setTeam(c, 't3', { nick: maior }).state;
+    assert.equal(d.teamParts(c, 't3').nick, maior, 'sem cortar nenhum caractere');
+    assert.ok(d.standings(c).rows.some((r) => r.name === `Time 3 (${maior})`));
+    const back = d.applyTeamsText(d.createChampionship(), d.teamsText(c)).state; // ida e volta pelo texto colado
+    assert.deepEqual([d.teamParts(back, 't2').nick, d.teamParts(back, 't3').nick], [longo, maior]);
+    assert.equal(d.CHAMP_RULES.maxNameLength, 60);
+  });
+
+  test('O campo da janela usa o mesmo limite (maxlength) e o nome quebra linha em vez de ser cortado', async () => {
+    const read = async (rel) => {
+      const url = new URL(rel, import.meta.url);
+      if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+      return (await import('node:fs/promises')).readFile(url, 'utf8');
+    };
+    const ui = await read('../src/ui/championship.js');
+    assert.ok(/id="m-tnick" data-input="m:nick"[^>]*maxlength="\$\{CHAMP_RULES\.maxNameLength\}"/.test(ui));
+    const css = await read('../css/app.css');
+    assert.ok(/^\.tnick \{[^}]*overflow-wrap: break-word/m.test(css) && !/^\.tnick \{[^}]*(ellipsis|nowrap)/m.test(css));
   });
 });

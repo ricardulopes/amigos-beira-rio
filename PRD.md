@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 345 testes)
+## 18. Testes automatizados (cobertura atual: 347 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1085,7 +1085,7 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   (tabela, jogos e pênaltis), com colunas e espaçamentos ajustados para caber em até 2 linhas sem rolagem horizontal.
 - **RN-172 — "Time N" fixo + nome do time em campo próprio, 3 linhas e colunas alinhadas** *(pedido do dono em
   2026-12-11; substitui a RN-171 (a))*. (a) **Time 1 a Time 4 é fixo** (pela posição t1..t4) e não se edita. O **nome do
-  time**, escolhido pelo cabeça de chave, fica num **campo próprio** (`nick`, opcional, até 24 caracteres, sem repetir),
+  time**, escolhido pelo cabeça de chave, fica num **campo próprio** (`nick`, opcional, até 60 caracteres desde 2026-12-11 — antes 24 —, sem repetir),
   sem digitar parênteses. O nome completo "Time 4 (Acquaforte F.C.)" continua guardado em `name` (backup, mensagens).
   Times salvos antes (nome "Time 4 (Acquaforte F.C.)", "Equipe 2"…) são lidos sem perder nada (`nickFromName`). No texto
   colado, a 1ª linha "Time 4 (X)" vira o nome X. (b) Na **tabela** e nos **jogos**, cada time aparece em até 3 linhas:
@@ -1106,3 +1106,7 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   assistente** automática pelas assistências (empate: todos da 1ª colocação, com o ranking de assistências); goleiro menos
   vazado continua automático pelos placares; destaque continua manual. (e) O "Time N" na janela de edição aparece sem a
   palavra "fixo" (continua não editável).
+- **RN-172 (complemento, 2026-12-11) — Nome do time até 60 caracteres.** O limite do campo **Nome do time** passou de 24
+  para **60** (`CHAMP_RULES.maxNameLength`, que vale tanto na validação quanto no `maxlength` da janela), para aceitar
+  nomes como "Tudo Nosso Nada Deles FC" com folga. Nomes longos aparecem inteiros: quebram entre palavras na tabela, nos
+  jogos e nos cards dos times (um nome de 60 caracteres ocupa até 4 linhas na coluna da tabela em 360 px), sem reticências.
