@@ -8,6 +8,7 @@ import { cloud } from '../cloud/sync.js';
 import {
   CHAMP_RULES, CHAMP_QUICK, CHAMP_REGULATION, TIEBREAK_CRITERIA, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
   goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef, teamLineup,
+  bracketPlan, bracketWaiting, BRACKET_LABELS,
 } from '../domain/index.js';
 
 /** Campeonato aberto na tela: o escolhido neste aparelho ou o mais recente. */
@@ -117,9 +118,22 @@ function tableTab(c, admin) {
       <button class="btn small" data-act="cmove" data-id="${esc(m.id)}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir o jogo">↑</button>
       <button class="btn small" data-act="cmove" data-id="${esc(m.id)}" data-d="1" ${i === c.group.length - 1 ? 'disabled' : ''} aria-label="Descer o jogo">↓</button>
       <button class="btn small" data-act="cswap" data-id="${esc(m.id)}" aria-label="Inverter os lados">⇄ Lados</button></div>`;
-  const rounds = c.group.map((m, i) => `${i % 2 === 0 ? `<li class="mround">${i / 2 + 1}ª rodada</li>` : ''}${reorder
-    ? `<li class="match"><div class="mline"><span class="h">${esc(teamName(c, m.home))}</span><b class="score">${scoreText(m.homeGoals, m.awayGoals)}</b><span class="a">${esc(teamName(c, m.away))}</span></div>${ctl(m, i)}</li>`
-    : matchRow(c, { ...m, tag: `${i + 1}º jogo` }, admin)}`).join('');
+  // RN-170: jogos 3 a 6 dependem da 1ª rodada (perdedores x perdedores, vencedores x vencedores, depois o que sobra).
+  const waiting = bracketWaiting(c);
+  const dynamic = waiting || !!bracketPlan(c);
+  const kind = (i) => (dynamic ? ['', '', ' · perdedores', ' · vencedores', '', ''][i] : '');
+  const rounds = c.group.map((m, i) => {
+    const head = i % 2 === 0 ? `<li class="mround">${i / 2 + 1}ª rodada</li>` : '';
+    if (reorder) {
+      return `${head}<li class="match"><div class="mline"><span class="h">${esc(teamName(c, m.home))}</span><b class="score">${scoreText(m.homeGoals, m.awayGoals)}</b><span class="a">${esc(teamName(c, m.away))}</span></div>${ctl(m, i)}</li>`;
+    }
+    if (waiting && i >= 2) {
+      const [l, r] = BRACKET_LABELS[i - 2];
+      return `${head}<li class="match wait"><div class="mtag">${i + 1}º jogo${kind(i)}</div><div class="mline"><span class="h">${l}</span><b class="score"><span class="muted">x</span></b><span class="a">${r}</span></div></li>`;
+    }
+    return `${head}${matchRow(c, { ...m, tag: `${i + 1}º jogo${kind(i)}` }, admin)}`;
+  }).join('');
+  const canDraw = admin && !c.group.some((m) => Number.isInteger(m.homeGoals));
   return `${quickCard(false)}
     <h3 class="section-title">Classificação <small>· ${st.playedCount}/${c.group.length} jogos</small></h3>
     <div class="tbl-wrap"><table class="tbl std">
@@ -131,6 +145,8 @@ function tableTab(c, admin) {
     ${draws.map(([key, d]) => `<p class="small">🎲 Sorteio ${d.method === 'app' ? 'feito no app' : 'registrado (feito no campo)'}: ${d.order.map((t, i) => `${i + 1}º ${esc(teamName(c, t))}`).join(', ')}.${admin ? ` <button class="btn small ghost" data-act="clots-clear" data-key="${esc(key)}">Apagar sorteio</button>` : ''}</p>`).join('')}
     ${!st.complete && st.pendingDraws.length ? '<p class="muted small">Equipes ainda empatadas em todos os critérios: se continuar assim ao fim da fase, o desempate é por sorteio.</p>' : ''}
     <h3 class="section-title">Fase de grupos <small>· turno único</small></h3>
+    ${canDraw && !reorder ? '<button class="btn primary wide" data-act="cfirst">🎲 Definir a 1ª rodada (ordem do sorteio)</button>' : ''}
+    ${waiting ? '<p class="muted small">A 2ª rodada sai do resultado da 1ª: <b>perdedores x perdedores</b> e <b>vencedores x vencedores</b>. No empate, o time da esquerda conta como perdedor só para montar os jogos (pontos e gols não mudam).</p>' : ''}
     ${admin ? `<button class="btn small wide" data-act="creorder">${reorder ? '✓ Concluir a ordem dos jogos' : '↕ Organizar a ordem dos jogos'}</button>` : ''}
     <ul class="list matches">${rounds}</ul>
     ${admin ? `<p class="muted small">${reorder
@@ -311,6 +327,19 @@ export function championshipModal(m) {
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cteams-apply">Aplicar equipes</button>', 'tall');
     case 'champScore':
       return scoreModal(c, m);
+    case 'champFirst': {
+      // RN-170: a ordem do sorteio define os 2 jogos da 1ª rodada e quem fica à esquerda em cada um.
+      const slots = ['1º jogo · esquerda', '1º jogo · direita', '2º jogo · esquerda', '2º jogo · direita'];
+      const rows = slots.map((s, i) => `<li><span class="muted small">${s}</span><b>${m.order[i] ? esc(teamName(c, m.order[i])) : '—'}</b></li>`).join('');
+      const next = m.order.length < 4 ? slots[m.order.length] : '';
+      return shell('1ª rodada (ordem do sorteio)', `${err(m)}
+        ${next ? `<p class="small">Toque na equipe sorteada para: <b>${next}</b></p>` : '<p class="small">Pronto. Confira e registre.</p>'}
+        <div class="chips wrap">${c.teams.filter((t) => !m.order.includes(t.id)).map((t) => `<button class="chip big" data-act="cfirst-pick" data-tid="${esc(t.id)}">${esc(t.name)}</button>`).join('')}</div>
+        <ul class="first-slots">${rows}</ul>
+        ${m.order.length ? '<button class="btn small ghost" data-act="cfirst-reset">Recomeçar</button>' : ''}
+        <p class="muted small">Depois da 1ª rodada, o app monta sozinho: 3º jogo perdedores x perdedores, 4º vencedores x vencedores, 5º e 6º os confrontos que sobram. No empate, o time da esquerda conta como perdedor só para essa montagem.</p>`,
+      `<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cfirst-save" ${m.order.length === 4 ? '' : 'disabled'}>Registrar</button>`);
+    }
     case 'champLots': {
       const picked = m.order.map((t, i) => `<li>${i + 1}º ${esc(teamName(c, t))}</li>`).join('');
       return shell('Registrar sorteio do campo', `${err(m)}<p class="small">Toque nas equipes na ordem sorteada (da melhor para a pior colocação).</p>

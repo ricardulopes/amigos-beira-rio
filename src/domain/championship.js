@@ -30,6 +30,7 @@ export const CHAMP_QUICK = [
   { icon: '🟨', title: 'Cartões', text: `${CHAMP_RULES.yellowsForRed} amarelos no mesmo jogador = vermelho. Expulso sai da partida e a equipe joga com 1 a menos até o fim. Sem suspensão para a próxima partida.` },
   { icon: '🚫', title: 'Faltas', text: `Limite de ${CHAMP_RULES.foulsPerHalf} faltas por tempo. A partir da ${CHAMP_RULES.foulsPerHalf + 1}ª falta no tempo, a equipe infratora sofre tiro livre direto.` },
   { icon: '🏆', title: 'Pontos', text: `Vitória ${CHAMP_RULES.points.win} · Empate ${CHAMP_RULES.points.draw} · Derrota ${CHAMP_RULES.points.loss}.` },
+  { icon: '🔀', title: '2ª rodada', text: 'Perdedores x perdedores e vencedores x vencedores da 1ª. Empate: o time da esquerda conta como perdedor (só para montar os jogos).' },
   { icon: '⚖️', title: 'Empate na semifinal', text: 'Avança a equipe de melhor campanha na fase de grupos (o 1º ou o 2º colocado).' },
   { icon: '🥅', title: 'Empate na final', text: `Pênaltis: ${CHAMP_RULES.initialPenalties} cobranças para cada equipe; persistindo o empate, cobranças alternadas até uma equipe vencer.` },
 ];
@@ -69,6 +70,9 @@ export const CHAMP_REGULATION = [
     title: '5. Fase de grupos',
     items: [
       'Turno único: todas as equipes se enfrentam uma vez (6 partidas).',
+      '1ª rodada: os 2 jogos e quem fica à esquerda saem do sorteio.',
+      '2ª rodada: perdedores x perdedores (3º jogo) e vencedores x vencedores (4º jogo). No empate, o time da esquerda conta como perdedor só para montar a rodada — pontos e gols não mudam.',
+      '3ª rodada: os 2 confrontos que faltam.',
       `Pontuação: vitória = ${CHAMP_RULES.points.win} pontos, empate = ${CHAMP_RULES.points.draw} ponto, derrota = ${CHAMP_RULES.points.loss}.`,
       `Empate em pontos, nesta ordem: ${TIEBREAK_CRITERIA.map((c, i) => `${i + 1}) ${c.toLowerCase()}`).join('; ')}.`,
     ],
@@ -399,13 +403,106 @@ export function setGroupScore(c, matchId, homeGoals, awayGoals) {
   const hg = checkGoals(homeGoals);
   const ag = checkGoals(awayGoals);
   if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
-  if (!c.group.some((m) => m.id === matchId)) throw new RuleError('Partida não encontrada.');
+  const pos = c.group.findIndex((m) => m.id === matchId);
+  if (pos < 0) throw new RuleError('Partida não encontrada.');
+  if (hg !== null && pos >= 2 && !firstRoundDone(c)) {
+    throw new RuleError('Lance antes os 2 jogos da 1ª rodada: os jogos seguintes dependem deles (perdedores x perdedores e vencedores x vencedores).');
+  }
   return edit(c, (s) => {
     const m = s.group.find((x) => x.id === matchId);
     m.homeGoals = hg;
     m.awayGoals = ag;
     const who = `${teamName(s, m.home)} x ${teamName(s, m.away)}`;
-    return { message: hg === null ? `Placar apagado: ${who}.` : `Placar lançado: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}.` };
+    const arranged = pos < 2 && arrangeAfterFirstRound(s);
+    const msg = hg === null ? `Placar apagado: ${who}.` : `Placar lançado: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}.`;
+    return { message: arranged ? `${msg} 2ª rodada montada: ${arranged}.` : msg };
+  });
+}
+
+// ------------------------------------------------------------------ dinâmica do sorteio (RN-170)
+
+/** Os 2 primeiros jogos da ordem formam uma 1ª rodada de verdade (as 4 equipes, cada uma uma vez)? */
+const isRealFirstRound = (c) => new Set([c.group[0].home, c.group[0].away, c.group[1].home, c.group[1].away]).size === 4;
+/** 1ª rodada completa: a partir daí os jogos seguintes estão definidos. Ordem manual que não forma rodada = sem dinâmica. */
+const firstRoundDone = (c) => !isRealFirstRound(c) || (played(c.group[0]) && played(c.group[1]));
+
+/**
+ * Vencedor e perdedor de um jogo da 1ª rodada SÓ PARA MONTAR A 2ª RODADA (RN-170). No empate, o time da esquerda conta
+ * como perdedor e o da direita como vencedor. Pontos, vitórias, empates, derrotas e gols não mudam (vêm do placar).
+ */
+function bracketSides(m) {
+  if (m.homeGoals > m.awayGoals) return { winner: m.home, loser: m.away, draw: false };
+  return { winner: m.away, loser: m.home, draw: m.homeGoals === m.awayGoals };
+}
+
+/**
+ * Confrontos depois da 1ª rodada (jogos 1 e 2 da ordem): 3º = Perdedor 1 x Perdedor 2; 4º = Vencedor 1 x Vencedor 2;
+ * 5º = Vencedor 1 x Perdedor 2; 6º = Perdedor 1 x Vencedor 2 (sempre "do 1º jogo" à esquerda). Null até os dois
+ * jogos da 1ª rodada terem placar.
+ * @returns {{ w1, l1, w2, l2, draws: string[], pairs: [string, string][] } | null}
+ */
+export function bracketPlan(c) {
+  if (!isRealFirstRound(c) || !played(c.group[0]) || !played(c.group[1])) return null;
+  const a = bracketSides(c.group[0]);
+  const b = bracketSides(c.group[1]);
+  return {
+    w1: a.winner, l1: a.loser, w2: b.winner, l2: b.loser,
+    draws: [a.draw && c.group[0].id, b.draw && c.group[1].id].filter(Boolean),
+    pairs: [[a.loser, b.loser], [a.winner, b.winner], [a.winner, b.loser], [a.loser, b.winner]],
+  };
+}
+
+/** Os jogos 3 a 6 ainda dependem do resultado da 1ª rodada (mostrar Vencedor/Perdedor no lugar dos nomes). */
+export const bracketWaiting = (c) => isRealFirstRound(c) && !(played(c.group[0]) && played(c.group[1]));
+
+/** Rótulos dos jogos 3 a 6 enquanto a 1ª rodada não termina. */
+export const BRACKET_LABELS = [
+  ['Perdedor do 1º jogo', 'Perdedor do 2º jogo'],
+  ['Vencedor do 1º jogo', 'Vencedor do 2º jogo'],
+  ['Vencedor do 1º jogo', 'Perdedor do 2º jogo'],
+  ['Perdedor do 1º jogo', 'Vencedor do 2º jogo'],
+];
+
+/**
+ * Põe os jogos 3 a 6 na ordem e nos lados da dinâmica (muta `s`). Só mexe se nenhum deles tiver placar (depois disso,
+ * vale o que o administrador ajustar à mão). Devolve o texto dos jogos montados, ou '' se nada mudou.
+ */
+function arrangeAfterFirstRound(s) {
+  const plan = bracketPlan(s);
+  if (!plan || s.group.slice(2).some(played)) return '';
+  const rest = s.group.slice(2);
+  const next = plan.pairs.map(([home, away]) => {
+    const m = rest.find((x) => (x.home === home && x.away === away) || (x.home === away && x.away === home));
+    m.home = home;
+    m.away = away;
+    return m;
+  });
+  s.group = [s.group[0], s.group[1], ...next];
+  renumberRounds(s);
+  return `${teamName(s, next[0].home)} x ${teamName(s, next[0].away)} (perdedores) e ${teamName(s, next[1].home)} x ${teamName(s, next[1].away)} (vencedores)`;
+}
+
+/**
+ * 1ª rodada pela ordem do sorteio (RN-170): `order` = [esquerda do 1º jogo, direita do 1º, esquerda do 2º, direita do 2º].
+ * Só antes de qualquer placar da fase de grupos. Os outros 4 confrontos ficam à espera do resultado da 1ª rodada.
+ */
+export function setFirstRound(c, order) {
+  const ids = c.teams.map((t) => t.id);
+  if (!Array.isArray(order) || order.length !== 4 || new Set(order).size !== 4 || !order.every((t) => ids.includes(t))) {
+    throw new RuleError('Escolha as 4 equipes, cada uma uma vez: esquerda e direita do 1º jogo, depois do 2º.');
+  }
+  if (c.group.some(played)) throw new RuleError('A 1ª rodada só pode ser definida antes do primeiro placar. Apague os placares para refazer.');
+  return edit(c, (s) => {
+    const pick = (home, away) => {
+      const m = s.group.find((x) => (x.home === home && x.away === away) || (x.home === away && x.away === home));
+      m.home = home;
+      m.away = away;
+      return m;
+    };
+    const first = [pick(order[0], order[1]), pick(order[2], order[3])];
+    s.group = [...first, ...s.group.filter((m) => !first.includes(m))];
+    renumberRounds(s);
+    return { message: `1ª rodada: ${teamName(s, order[0])} x ${teamName(s, order[1])} e ${teamName(s, order[2])} x ${teamName(s, order[3])}.` };
   });
 }
 

@@ -706,3 +706,9 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .mctl .btn { min-height: 40px; min-width: 44px; padding: 0 10px; }
 .team-c h3 small { font-size: 13px; font-weight: 600; }
 .pick-list li.seed { background: color-mix(in srgb, var(--abr-yellow) 14%, var(--surface)); }
+/* 1ª rodada pelo sorteio e jogos à espera do resultado (RN-170) */
+.first-slots { list-style: none; margin: 10px 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.first-slots li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 44px; }
+.first-slots li:last-child { border-bottom: 0; }
+.first-slots b { overflow-wrap: anywhere; text-align: right; }
+.match.wait .mline .h, .match.wait .mline .a { font-weight: 600; color: var(--muted); font-size: 13px; white-space: normal; }

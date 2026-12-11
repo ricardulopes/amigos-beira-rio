@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 324 testes)
+## 18. Testes automatizados (cobertura atual: 330 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1067,3 +1067,12 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   Realtime em canal separado). Nada vai para `app_state` (configurações/caixa) nem para `peladas`. Enquanto o
   `supabase/schema.sql` atualizado não for rodado no Supabase, o campeonato fica só no aparelho (aviso na aba), sem
   atrapalhar a sincronização das peladas e do caixa.
+- **RN-170 — Dinâmica do sorteio da fase de grupos** *(definida pelo dono em 2026-12-11; substitui a pendência da RN-169)*.
+  (a) **1ª rodada pelo sorteio**: em Tabela → 🎲 *Definir a 1ª rodada*, o admin toca as equipes na ordem sorteada
+  (esquerda e direita do 1º jogo, depois do 2º); só antes do primeiro placar. (b) **2ª rodada automática** quando os 2
+  jogos da 1ª têm placar: 3º jogo = Perdedor 1 x Perdedor 2; 4º = Vencedor 1 x Vencedor 2. **No empate, o time da
+  esquerda conta como perdedor e o da direita como vencedor só para montar a rodada** — pontos, V/E/D e gols vêm do placar.
+  (c) 3ª rodada: 5º = Vencedor 1 x Perdedor 2; 6º = Perdedor 1 x Vencedor 2 (lados/ordem padrão adotados; ajustáveis à mão).
+  (d) Até a 1ª rodada terminar, os jogos 3 a 6 aparecem como "Perdedor do 1º jogo x …" e não aceitam placar. Corrigir um
+  placar da 1ª rodada remonta os jogos 3 a 6 enquanto nenhum deles tiver placar; depois disso, só ajuste manual (↑ ↓ ⇄).
+  A antiga ideia "no empate, a esquerda joga em seguida" foi descartada. Testes: `tests/championship.test.js` (RN-170).

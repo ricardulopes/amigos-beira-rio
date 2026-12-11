@@ -15,7 +15,7 @@ import {
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
   createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
   setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
-  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides,
+  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound,
 } from '../domain/index.js';
 import { championshipView, currentChampionship } from './championship.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
@@ -497,6 +497,18 @@ const champActions = {
     app.ui.champReorder = !app.ui.champReorder;
     render();
   },
+  // 1ª rodada pela ordem do sorteio (RN-170)
+  cfirst: () => openModal('champFirst', { order: [], error: '' }),
+  'cfirst-pick': (d) => {
+    const m = app.ui.modal;
+    if (m.order.length < 4 && !m.order.includes(d.tid)) m.order.push(d.tid);
+    render();
+  },
+  'cfirst-reset': () => {
+    app.ui.modal.order = [];
+    render();
+  },
+  'cfirst-save': () => champExec((c) => setFirstRound(c, app.ui.modal.order)),
   cmove: (d) => champExec((c) => moveGroupMatch(c, d.id, Number(d.d))),
   cswap: (d) => champExec((c) => swapGroupSides(c, d.id)),
   // seletores da janela de equipe (cabeça de chave, goleiro e elenco)

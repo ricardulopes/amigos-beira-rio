@@ -3,7 +3,7 @@
 import { suite, test, assert } from './harness.js';
 import {
   CHAMP_RULES, TIEBREAK_CRITERIA, CHAMP_QUICK, CHAMP_REGULATION, createChampionship, setTeam, parseTeamsText, applyTeamsText, teamsText,
-  setGroupScore, standings, tieKey, setTieDraw, drawTie, clearTieDraw, setLeaderSlot, semifinals, setSemifinalScore,
+  GROUP_FIXTURES, setGroupScore, standings, tieKey, setTieDraw, drawTie, clearTieDraw, setLeaderSlot, semifinals, setSemifinalScore,
   finalMatch, setFinalScore, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, penaltyStatus, podium,
   goalkeeperRanking, addGoals, removeScorer, scorerRanking, scorerWarnings, setHighlight, reconcileNames, createRng, RuleError,
 } from '../src/domain/index.js';
@@ -11,9 +11,19 @@ import {
 const order = (c) => standings(c).rows.map((r) => r.tid);
 
 /** Campeonato com os placares dados: { g1: [casa, fora], ... }. */
+/**
+ * Placar pelo lado ORIGINAL do confronto (GROUP_FIXTURES): a 2ª rodada pode inverter os lados (RN-170), então o
+ * placar segue as equipes, não a posição. Ex.: fx(c, 'g6', 0, 1) = t3 0 x 1 t4, esteja quem estiver à esquerda.
+ */
+function fx(c, id, h, a) {
+  const m = c.group.find((x) => x.id === id);
+  const orig = GROUP_FIXTURES.find((x) => x.id === id);
+  return m.home === orig.home ? setGroupScore(c, id, h, a) : setGroupScore(c, id, a, h);
+}
+
 function withScores(scores, c = createChampionship({ title: 'Teste', id: 'c1', now: '2027-03-01T10:00:00Z' })) {
   let s = c;
-  for (const [id, [h, a]] of Object.entries(scores)) s = setGroupScore(s, id, h, a).state;
+  for (const [id, [h, a]] of Object.entries(scores)) s = fx(s, id, h, a).state;
   return s;
 }
 
@@ -218,7 +228,7 @@ suite('Campeonato — semifinais: confrontos, vantagem e ordem (RN-163, RN-164)'
   test('A escolha vale só para quem a fez: mudou o 1º colocado, volta a ficar em aberto', () => {
     let c = setLeaderSlot(withScores(BY_GD), 2).state; // 1º = t1
     assert.equal(c.leaderTid, 't1');
-    c = setGroupScore(c, 'g6', 0, 1).state; // novo 1º = t4
+    c = fx(c, 'g6', 0, 1).state; // novo 1º = t4
     const sf = semifinals(c);
     assert.equal(sf.leader, 't4');
     assert.equal(sf.leaderSlot, null);
@@ -226,7 +236,7 @@ suite('Campeonato — semifinais: confrontos, vantagem e ordem (RN-163, RN-164)'
 
   test('Placar da semifinal lançado com outras equipes deixa de valer se a classificação mudar', () => {
     let c = setSemifinalScore(withScores(BY_GD), 'sf1', 3, 0).state; // t1 x t3
-    c = setGroupScore(c, 'g6', 0, 1).state; // t4 vence t3: nova ordem t4, t1, t2, t3
+    c = fx(c, 'g6', 0, 1).state; // t4 vence t3: nova ordem t4, t1, t2, t3
     assert.deepEqual(order(c), ['t4', 't1', 't2', 't3']);
     const m = semifinals(c).matches.find((x) => x.id === 'sf1');
     assert.deepEqual([m.home, m.away, m.stale, m.played, m.winner], ['t4', 't3', true, false, null]);
@@ -674,7 +684,7 @@ suite('Campeonato — cabeça de chave joga na linha ou no gol (RN-160)', () => 
 suite('Campeonato — ordem livre dos jogos (RN-169)', () => {
   test('Sobe/desce jogos em qualquer ordem; rodadas renumeradas; classificação não muda', async () => {
     const d = await import('../src/domain/index.js');
-    let c = d.setGroupScore(d.createChampionship(), 'g6', 2, 1).state;
+    let c = d.setGroupScore(d.createChampionship(), 'g1', 2, 1).state;
     const before = JSON.stringify(d.standings(c).rows);
     c = d.moveGroupMatch(c, 'g6', -1).state;
     for (let i = 0; i < 4; i++) c = d.moveGroupMatch(c, 'g6', -1).state;
@@ -719,5 +729,81 @@ suite('Campeonato — nomes com "(Gol)" no texto colado', () => {
     const { teams } = d.parseTeamsText('A\nCabeça: Renato\nJarbas (Gol)\n\nB\nFulano (gol)\n\nC\nx\n\nD\ny', PL);
     assert.deepEqual(teams[0].goalkeeper, { pid: 'g2', name: 'Jarbas (Gol)' });
     assert.deepEqual(teams[1].goalkeeper, { pid: null, name: 'Fulano' });
+  });
+});
+
+suite('Campeonato — dinâmica do sorteio: 1ª rodada, perdedores e vencedores (RN-170)', () => {
+  const ids = (c) => c.group.map((m) => `${m.home}x${m.away}`);
+  const first = async () => {
+    const d = await import('../src/domain/index.js');
+    return { d, c: d.setFirstRound(d.createChampionship(), ['t3', 't2', 't4', 't1']).state };
+  };
+
+  test('1ª rodada na ordem e nos lados do sorteio (Time 3 x Time 2, Time 4 x Time 1), sem voltar à ordem numérica', async () => {
+    const { d, c } = await first();
+    assert.deepEqual(ids(c).slice(0, 2), ['t3xt2', 't4xt1']);
+    assert.deepEqual(c.group.map((m) => m.round), [1, 1, 2, 2, 3, 3]);
+    assert.equal(d.bracketPlan(c), null, 'sem placar, a 2ª rodada ainda não existe');
+    const after = d.setGroupScore(c, c.group[0].id, 1, 0).state;
+    assert.deepEqual(ids(after).slice(0, 2), ['t3xt2', 't4xt1'], 'lançar placar não reordena a 1ª rodada');
+    assert.throws(() => d.setFirstRound(after, ['t1', 't2', 't3', 't4']), /antes do primeiro placar/);
+    assert.throws(() => d.setFirstRound(c, ['t1', 't1', 't3', 't4']), /4 equipes/);
+  });
+
+  test('Exemplo do dono: vitória do 3 e empate 4 x 1 → 3º jogo Time 2 x Time 4; 4º Time 3 x Time 1', async () => {
+    const { d, c: c0 } = await first();
+    let c = d.setGroupScore(c0, c0.group[0].id, 2, 0).state; // Time 3 2 x 0 Time 2
+    const res = d.setGroupScore(c, c.group[1].id, 1, 1); // Time 4 1 x 1 Time 1 (empate: Time 4, da esquerda, é "perdedor")
+    c = res.state;
+    assert.deepEqual(ids(c), ['t3xt2', 't4xt1', 't2xt4', 't3xt1', 't3xt4', 't2xt1']);
+    assert.ok(/Equipe 2 x Equipe 4 \(perdedores\)/.test(res.message));
+    const p = d.bracketPlan(c);
+    assert.deepEqual([p.l1, p.l2, p.w1, p.w2], ['t2', 't4', 't3', 't1']);
+    // "perdedor para a chave" não mexe em pontos, vitórias, empates, derrotas nem gols
+    const r = Object.fromEntries(d.standings(c).rows.map((x) => [x.tid, x]));
+    assert.deepEqual([r.t4.points, r.t4.draws, r.t4.losses, r.t4.gd], [1, 1, 0, 0]);
+    assert.deepEqual([r.t1.points, r.t1.draws, r.t1.wins], [1, 1, 0]);
+    assert.deepEqual([r.t3.points, r.t2.points, r.t2.gd], [3, 0, -2]);
+  });
+
+  test('Empate duplo: os dois da esquerda fazem o jogo dos perdedores; os da direita, o dos vencedores', async () => {
+    const { d, c: c0 } = await first();
+    let c = d.setGroupScore(c0, c0.group[0].id, 0, 0).state;
+    c = d.setGroupScore(c, c.group[1].id, 2, 2).state;
+    assert.deepEqual(ids(c).slice(2, 4), ['t3xt4', 't2xt1']);
+    assert.ok(d.standings(c).rows.every((x) => x.points === 1 && x.draws === 1));
+  });
+
+  test('Vitória nos dois jogos: perdedores x perdedores e vencedores x vencedores; 3ª rodada com o que sobra', async () => {
+    const { d, c: c0 } = await first();
+    let c = d.setGroupScore(c0, c0.group[0].id, 0, 1).state; // Time 2 vence
+    c = d.setGroupScore(c, c.group[1].id, 3, 0).state; // Time 4 vence
+    assert.deepEqual(ids(c), ['t3xt2', 't4xt1', 't3xt1', 't2xt4', 't2xt1', 't3xt4']);
+    const pairs = new Set(c.group.map((m) => [m.home, m.away].sort().join('-')));
+    assert.equal(pairs.size, 6, 'continua o turno único: 6 confrontos diferentes');
+  });
+
+  test('Jogos 3 a 6 esperam a 1ª rodada; corrigir a 1ª rodada remonta enquanto a 2ª não tem placar', async () => {
+    const { d, c: c0 } = await first();
+    let c = d.setGroupScore(c0, c0.group[0].id, 2, 0).state;
+    assert.throws(() => d.setGroupScore(c, c.group[2].id, 1, 0), /1ª rodada/);
+    c = d.setGroupScore(c, c.group[1].id, 1, 1).state;
+    assert.deepEqual(ids(c).slice(2, 4), ['t2xt4', 't3xt1']);
+    c = d.setGroupScore(c, c.group[1].id, 0, 2).state; // corrigido: Time 1 venceu → Time 4 perdedor de verdade
+    assert.deepEqual(ids(c).slice(2, 4), ['t2xt4', 't3xt1']);
+    c = d.setGroupScore(c, c.group[1].id, 3, 0).state; // agora Time 4 venceu
+    assert.deepEqual(ids(c).slice(2, 4), ['t2xt1', 't3xt4']);
+    c = d.setGroupScore(c, c.group[2].id, 1, 0).state; // 2ª rodada começou
+    const locked = ids(c);
+    c = d.setGroupScore(c, c.group[1].id, 0, 0).state;
+    assert.deepEqual(ids(c), locked, 'com placar na 2ª rodada, nada é remontado sozinho');
+  });
+
+  test('Ordem manual que não forma uma 1ª rodada desliga a dinâmica (sem travar placares)', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = d.moveGroupMatch(d.createChampionship(), 'g3', -1).state; // 1º e 2º jogos com a Equipe 1 nos dois
+    assert.equal(d.bracketPlan(c), null);
+    c = d.setGroupScore(c, 'g4', 1, 0).state;
+    assert.equal(d.standings(c).playedCount, 1);
   });
 });
