@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 350 testes)
+## 18. Testes automatizados (cobertura atual: 352 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1117,3 +1117,9 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   placar diferente dos lances mostra um aviso: ao salvar, vale o placar dos lances. (b) Os dois lados do placar têm
   **exatamente o mesmo tamanho** em 360 px (grade de 2 colunas iguais; número numa caixa fixa de 76 × 64 px; nome do time
   embaixo, quebrando linha). (c) Botão **↩ Desfazer** tira o último lance lançado (além do ✕ de cada lance).
+- **RN-175 — Jogos: times alinhados pelo topo e nome/lances em uma linha** *(pedido do dono em 2026-12-11; altera a
+  RN-172 (b) só nos cards de jogo)*. (a) Os dois lados do jogo e o placar ficam **alinhados pelo topo**, mesmo quando um
+  lado tem mais lances. (b) Nos jogos, **nome do time, cabeça de chave e cada lance ficam em uma linha só** (sem quebrar
+  e sem reduzir a fonte: Time N 15 px, nome 13 px, lances 11,5 px). (c) Como em 360 px cada lado tem ~120 px, o que passar
+  da largura fica **contido no próprio lado** (desliza de lado com o dedo, sem barra visível): a tela nunca rola na
+  horizontal e nada é trocado por "…". Na tabela de classificação e nos pênaltis os nomes continuam quebrando linha.

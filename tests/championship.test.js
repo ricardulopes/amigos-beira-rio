@@ -849,7 +849,7 @@ suite('Campeonato — "Time N", cabeça de chave junto ao time e nomes sem retic
 
   test('Nomes dos times sem reticências: quebram linha na tabela, nos jogos e nos pênaltis', async () => {
     const css = await read('../css/app.css');
-    for (const sel of ['.tbl.std td.tn', '.mline .h, .mline .a', '.pen-row .pn']) {
+    for (const sel of ['.tbl.std td.tn', '.pen-row .pn']) { // nos jogos, linha única com contenção (RN-175)
       const rule = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] || '';
       assert.ok(rule, `regra ${sel} não encontrada`);
       assert.ok(!/ellipsis|nowrap/.test(rule), `${sel} ainda corta o nome`);
@@ -1103,5 +1103,32 @@ suite('Campeonato — placar automático pelos lances, lados simétricos e desfa
     assert.ok(/'cev-undo': \(\) => \{\s*const m = app\.ui\.modal;\s*if \(m\.events\?\.length\) m\.events\.pop\(\);/.test(app), 'desfaz o último lance');
     assert.ok(/champExec\(\(c\) => setMatchEvents\(c, m\.id, m\.events\)\)/.test(app), 'salvar grava os lances e o placar sai deles');
     assert.ok(!/'cs-step'/.test(app));
+  });
+});
+
+suite('Campeonato — jogos: times alinhados pelo topo e nome/lances em uma linha (RN-175)', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+  const rule = (css, sel) => css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] || '';
+
+  test('Os dois lados do jogo ficam alinhados pelo topo, com o placar entre eles', async () => {
+    const css = await read('../css/app.css');
+    const ml = rule(css, '.mline');
+    assert.ok(/align-items: start/.test(ml), 'lados pelo topo');
+    assert.ok(/grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/.test(ml), 'placar no meio, lados com a mesma largura');
+    assert.ok(/align-self: start/.test(rule(css, '.mline .score')));
+  });
+
+  test('Nome do time e lances em uma linha, sem reduzir a fonte e sem rolar a tela (cada lado contém o excesso)', async () => {
+    const css = await read('../css/app.css');
+    assert.ok(/white-space: nowrap/.test(rule(css, '.mline .tnum, .mline .tnick, .mline .seedn, .mline .ev')), 'sem quebra de linha');
+    const side = rule(css, '.mline .h, .mline .a');
+    assert.ok(/white-space: nowrap/.test(side) && /overflow-x: auto/.test(side) && /min-width: 0/.test(side), 'excesso contido no próprio lado');
+    assert.ok(!/ellipsis/.test(side), 'sem reticências');
+    assert.ok(/font-size: 13px/.test(rule(css, '.mline .tnick')) && /font-size: 15px/.test(rule(css, '.mline .tnum')), 'fonte do nome mantida');
+    assert.ok(/font-size: 11\.5px/.test(rule(css, '.ev')), 'fonte dos lances mantida');
   });
 });

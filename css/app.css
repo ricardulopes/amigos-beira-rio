@@ -668,10 +668,11 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .match.tap { cursor: pointer; }
 .match.tap:active { background: var(--surface-2); }
 .mtag { font-size: 12px; font-weight: 800; color: var(--brand-fg); margin-bottom: 2px; }
-.mline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; min-height: 36px; }
-.mline .h, .mline .a { font-weight: 700; white-space: normal; overflow-wrap: break-word; word-break: normal; hyphens: none; line-height: 1.25; min-width: 0; }
+.mline { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: start; min-height: 36px; }
+.mline .h, .mline .a { font-weight: 700; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; line-height: 1.25; min-width: 0; }
+.mline .h::-webkit-scrollbar, .mline .a::-webkit-scrollbar { display: none; }
 .mline .h { text-align: right; }
-.mline .score { min-width: 48px; text-align: center; font-size: 17px; background: var(--surface-2); border-radius: 10px; padding: 4px 6px; white-space: nowrap; }
+.mline .score { align-self: start; min-width: 48px; text-align: center; font-size: 17px; background: var(--surface-2); border-radius: 10px; padding: 4px 6px; white-space: nowrap; }
 .mline .score i { font-style: normal; font-size: 13px; color: var(--muted); margin: 0 2px; }
 .mnote { margin: 4px 0 0; text-align: center; }
 .pens h3 small { font-weight: 600; }
@@ -748,3 +749,6 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .sb-team { text-align: center; font-size: 14px; line-height: 1.25; overflow-wrap: break-word; min-width: 0; }
 .ev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ev-head h3 { margin: 0; }
+/* RN-175: nos jogos, nome do time e lances em UMA linha (sem quebrar e sem reduzir a fonte); cada lado do jogo contém o
+   que passar da largura (desliza de lado dentro do próprio lado), então a tela nunca rola na horizontal */
+.mline .tnum, .mline .tnick, .mline .seedn, .mline .ev { white-space: nowrap; overflow-wrap: normal; }
