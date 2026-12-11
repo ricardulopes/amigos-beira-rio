@@ -365,7 +365,7 @@ suite('Campeonato — artilharia e destaque manuais (RN-167, RN-168)', () => {
     const id = c.scorers.find((x) => x.name === 'Visitante').id;
     c = removeScorer(c, id).state;
     assert.equal(scorerRanking(c).length, 1);
-    assert.throws(() => addGoals(c, 't9', 'Igor', 1), /equipe/);
+    assert.throws(() => addGoals(c, 't9', 'Igor', 1), /time/);
     assert.throws(() => addGoals(c, 't1', '  ', 1), /atleta/);
     assert.ok(!('assists' in c.scorers[0]), 'sem assistências');
   });
@@ -383,7 +383,7 @@ suite('Campeonato — artilharia e destaque manuais (RN-167, RN-168)', () => {
     c = setHighlight(c, { name: 'thiago', tid: 't2', votes: '3 de 4 votos', notes: 'Decisivo na final' }, players).state;
     assert.deepEqual([c.highlight.pid, c.highlight.name, c.highlight.tid, c.highlight.votes, c.highlight.notes], ['p2', 'Thiago', 't2', '3 de 4 votos', 'Decisivo na final']);
     assert.throws(() => setHighlight(c, { name: '' }), /Informe o atleta/);
-    assert.throws(() => setHighlight(c, { name: 'X', tid: 't7' }), /Equipe/);
+    assert.throws(() => setHighlight(c, { name: 'X', tid: 't7' }), /Time não encontrado/);
     c = setHighlight(c, null).state;
     assert.equal(c.highlight, null);
   });
@@ -438,7 +438,7 @@ Johnin (g)`;
     c = setTeam(c, 't1', { name: 'Azul', seed: 'Danilo', goalkeeper: 'Jarbas', roster: 'Igor\nJúlio' }, players).state;
     assert.deepEqual(c.teams[0].roster.map((p) => p.pid), ['p1', 'p3', 'p4']);
     assert.throws(() => setTeam(c, 't2', { name: 'azul' }, players), /Já existe/);
-    assert.throws(() => setTeam(c, 't2', { name: ' ' }, players), /nome da equipe/);
+    assert.throws(() => setTeam(c, 't2', { name: ' ' }, players), /nome do time/);
     const res = setTeam(c, 't2', { name: 'Amarelo', seed: 'Igor' }, players);
     assert.ok(res.warnings.some((w) => /Igor aparece em Azul e em Amarelo/.test(w)));
   });
@@ -756,7 +756,7 @@ suite('Campeonato — dinâmica do sorteio: 1ª rodada, perdedores e vencedores 
     const res = d.setGroupScore(c, c.group[1].id, 1, 1); // Time 4 1 x 1 Time 1 (empate: Time 4, da esquerda, é "perdedor")
     c = res.state;
     assert.deepEqual(ids(c), ['t3xt2', 't4xt1', 't2xt4', 't3xt1', 't3xt4', 't2xt1']);
-    assert.ok(/Equipe 2 x Equipe 4 \(perdedores\)/.test(res.message));
+    assert.ok(/Time 2 x Time 4 \(perdedores\)/.test(res.message));
     const p = d.bracketPlan(c);
     assert.deepEqual([p.l1, p.l2, p.w1, p.w2], ['t2', 't4', 't3', 't1']);
     // "perdedor para a chave" não mexe em pontos, vitórias, empates, derrotas nem gols
@@ -805,5 +805,54 @@ suite('Campeonato — dinâmica do sorteio: 1ª rodada, perdedores e vencedores 
     assert.equal(d.bracketPlan(c), null);
     c = d.setGroupScore(c, 'g4', 1, 0).state;
     assert.equal(d.standings(c).playedCount, 1);
+  });
+});
+
+suite('Campeonato — "Time N", cabeça de chave junto ao time e nomes sem reticências', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+
+  test('Campeonato novo começa com Time 1 a Time 4; nome criativo vai entre parênteses no mesmo campo', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = d.createChampionship();
+    assert.deepEqual(c.teams.map((t) => d.teamName(c, t.id)), ['Time 1', 'Time 2', 'Time 3', 'Time 4']);
+    c = d.setTeam(c, 't4', { name: 'Time 4 (Acquaforça)', seed: 'Renato' }, [{ id: 'l1', name: 'Renato', type: 'line' }]).state;
+    assert.equal(d.teamName(c, 't4'), 'Time 4 (Acquaforça)');
+    assert.equal(c.teams[3].name, 'Time 4 (Acquaforça)', 'sem campo extra: tudo no nome');
+    assert.equal(d.teamSeedName(c, 't4'), 'Renato');
+    assert.equal(d.teamSeedName(c, 't1'), '');
+  });
+
+  test('"Equipe N" salvo antes aparece como "Time N" (e o nome criativo é mantido)', async () => {
+    const d = await import('../src/domain/index.js');
+    const c = d.createChampionship();
+    c.teams[0].name = 'Equipe 1';
+    c.teams[3].name = 'Equipe 4 (Acquaforça)';
+    c.teams[2].name = 'Equipe Verde';
+    assert.deepEqual([d.teamName(c, 't1'), d.teamName(c, 't4'), d.teamName(c, 't3')], ['Time 1', 'Time 4 (Acquaforça)', 'Equipe Verde']);
+    assert.ok(d.standings(c).rows.some((r) => r.name === 'Time 4 (Acquaforça)'));
+    assert.throws(() => d.setTeam(c, 't2', { name: 'time 1' }), /Já existe um time/);
+  });
+
+  test('Tabela e jogos mostram o cabeça de chave junto ao time', async () => {
+    const ui = await read('../src/ui/championship.js');
+    assert.ok(/function teamCell\(c, tid\)[\s\S]*?teamSeedName\(c, tid\)[\s\S]*?class="seedn">👑/.test(ui));
+    assert.ok(/<td class="tn">\$\{teamCell\(c, r\.tid\)\}<\/td>/.test(ui), 'classificação');
+    assert.ok(/<span class="h">\$\{teamCell\(c, home\)\}<\/span>[\s\S]*?<span class="a">\$\{teamCell\(c, away\)\}<\/span>/.test(ui), 'jogos');
+    assert.ok(!/Equipe 1 a 4|'👥 Equipes'|<th>Equipe<\/th>/.test(ui), 'textos da aba usam "Time"');
+  });
+
+  test('Nomes dos times sem reticências: quebram linha na tabela, nos jogos e nos pênaltis', async () => {
+    const css = await read('../css/app.css');
+    for (const sel of ['.tbl.std td.tn', '.mline .h, .mline .a', '.pen-row .pn']) {
+      const rule = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] || '';
+      assert.ok(rule, `regra ${sel} não encontrada`);
+      assert.ok(!/ellipsis|nowrap/.test(rule), `${sel} ainda corta o nome`);
+      assert.ok(/white-space: normal/.test(rule) && /overflow-wrap: anywhere/.test(rule), `${sel} deve quebrar linha`);
+    }
+    assert.ok(/^\.seedn \{[^}]*overflow-wrap: anywhere/m.test(css));
   });
 });

@@ -18,7 +18,7 @@ export const CHAMP_RULES = {
   points: { win: 3, draw: 1, loss: 0 },
   initialPenalties: 3,
   maxGoals: 99,
-  maxNameLength: 30,
+  maxNameLength: 30, // cabe em até 2 linhas na tabela e nos jogos (360 px), sem reticências
 };
 
 /** Critérios de desempate da fase de grupos, nesta ordem (RN-162). */
@@ -124,7 +124,7 @@ export function defaultChampionshipTitle(date = new Date()) {
   return `Campeonato ${d.getFullYear()}/${d.getMonth() < 6 ? 1 : 2}`;
 }
 
-const emptyTeam = (id, i) => ({ id, name: `Equipe ${i + 1}`, seed: null, goalkeeper: null, roster: [] });
+const emptyTeam = (id, i) => ({ id, name: `Time ${i + 1}`, seed: null, goalkeeper: null, roster: [] });
 const emptyScore = () => ({ home: null, away: null, homeGoals: null, awayGoals: null });
 
 export function createChampionship({ title, id, now } = {}) {
@@ -181,7 +181,11 @@ export function renameChampionship(c, title) {
 // ------------------------------------------------------------------ equipes e elencos (RN-160)
 
 export const teamOf = (c, tid) => c.teams.find((t) => t.id === tid) || null;
-export const teamName = (c, tid) => teamOf(c, tid)?.name || '—';
+/** Nome exibido do time: "Equipe 3 (X)" salvo antes vira "Time 3 (X)" (padrão "Time N", nome criativo entre parênteses). */
+export const displayTeamName = (name) => String(name || '').replace(/^Equipe(\s+\d)/i, 'Time$1');
+export const teamName = (c, tid) => displayTeamName(teamOf(c, tid)?.name) || '—';
+/** Nome do cabeça de chave do time (para mostrar junto ao time na tabela e nos jogos), ou ''. */
+export const teamSeedName = (c, tid) => teamOf(c, tid)?.seed?.name || '';
 
 /** Atleta ligado ao cadastro pelo nome (ignorando acentos e maiúsculas); fora do cadastro fica só com o nome. */
 export function athleteRef(name, players = []) {
@@ -225,9 +229,9 @@ export function parseNameList(text, players = []) {
 
 function checkTeamName(c, tid, name) {
   const n = normalizeName(name);
-  if (!n) throw new RuleError('Informe o nome da equipe.');
-  if (n.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome da equipe muito longo (máx. ${CHAMP_RULES.maxNameLength} caracteres).`);
-  if (c.teams.some((t) => t.id !== tid && nameKey(t.name) === nameKey(n))) throw new RuleError(`Já existe uma equipe chamada "${n}".`);
+  if (!n) throw new RuleError('Informe o nome do time.');
+  if (n.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome do time muito longo (máx. ${CHAMP_RULES.maxNameLength} caracteres).`);
+  if (c.teams.some((t) => t.id !== tid && nameKey(displayTeamName(t.name)) === nameKey(n))) throw new RuleError(`Já existe um time chamado "${n}".`);
   return n;
 }
 
@@ -240,8 +244,8 @@ function duplicateWarnings(teams) {
     const unique = people.filter((p, i) => people.findIndex((q) => sameAthlete(p, q)) === i);
     for (const p of unique) {
       const other = seen.find((x) => sameAthlete(x.p, p) && x.tid !== t.id);
-      if (other) warn.push(`${p.name} aparece em ${other.name} e em ${t.name}.`);
-      else seen.push({ p, tid: t.id, name: t.name });
+      if (other) warn.push(`${p.name} aparece em ${other.name} e em ${displayTeamName(t.name)}.`);
+      else seen.push({ p, tid: t.id, name: displayTeamName(t.name) });
     }
   }
   return warn;
@@ -284,7 +288,7 @@ export function teamLineup(team, players = []) {
  * Nomes do cadastro ficam ligados pelo ID (RN-154); os demais ficam só com o nome digitado.
  */
 export function setTeam(c, tid, data, players = []) {
-  if (!teamOf(c, tid)) throw new RuleError('Equipe não encontrada.');
+  if (!teamOf(c, tid)) throw new RuleError('Time não encontrado.');
   const name = checkTeamName(c, tid, data.name);
   return edit(c, (s) => {
     const i = s.teams.findIndex((t) => t.id === tid);
@@ -346,7 +350,7 @@ export function parseTeamsText(text, players = []) {
   }
   const notes = [];
   const teams = blocks.map((b, i) => {
-    const name = normalizeName(b.title.includes(':') && TEAM_RE.test(b.title) ? b.title.replace(TEAM_RE, '') : b.title) || `Equipe ${i + 1}`;
+    const name = normalizeName(b.title.includes(':') && TEAM_RE.test(b.title) ? b.title.replace(TEAM_RE, '') : b.title) || `Time ${i + 1}`;
     return buildTeam(TEAM_IDS[i], {
       name,
       seed: athleteRef(b.seed, players),
@@ -355,12 +359,12 @@ export function parseTeamsText(text, players = []) {
     }, players, notes);
   });
   const keys = teams.map((t) => nameKey(t.name));
-  if (new Set(keys).size !== keys.length) throw new RuleError('Há equipes com o mesmo nome.');
-  for (const t of teams) if (t.name.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome da equipe "${t.name}" muito longo.`);
+  if (new Set(keys).size !== keys.length) throw new RuleError('Há times com o mesmo nome.');
+  for (const t of teams) if (t.name.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome do time "${t.name}" muito longo.`);
   const warnings = [...notes, ...duplicateWarnings(teams)];
   for (const t of teams) {
-    if (!t.seed) warnings.push(`${t.name}: cabeça de chave não informado.`);
-    if (!t.goalkeeper) warnings.push(`${t.name}: goleiro titular não informado.`);
+    if (!t.seed) warnings.push(`${displayTeamName(t.name)}: cabeça de chave não informado.`);
+    if (!t.goalkeeper) warnings.push(`${displayTeamName(t.name)}: goleiro titular não informado.`);
   }
   const unknown = teams.flatMap((t) => [t.seed, t.goalkeeper, ...t.roster]).filter((p) => p && !p.pid);
   const names = [...new Set(unknown.map((p) => p.name))];
@@ -373,14 +377,14 @@ export function applyTeamsText(c, text, players = []) {
   const { teams, warnings } = parseTeamsText(text, players);
   return edit(c, (s) => {
     s.teams = teams;
-    return { message: '4 equipes carregadas.', warnings };
+    return { message: '4 times carregados.', warnings };
   });
 }
 
 /** Texto das equipes no mesmo formato aceito por parseTeamsText (para editar e colar de volta). */
 export function teamsText(c) {
   return c.teams.map((t) => [
-    t.name,
+    displayTeamName(t.name),
     `Cabeça: ${t.seed?.name || ''}`,
     `Goleiro: ${t.goalkeeper?.name || ''}`,
     ...t.roster.filter((p) => !sameAthlete(p, t.seed)).map((p) => p.name),
@@ -942,7 +946,7 @@ export function goalkeeperRanking(c) {
   const rows = c.teams
     .filter((t) => acc[t.id].games > 0)
     .map((t) => ({
-      tid: t.id, team: t.name, goalkeeper: t.goalkeeper, name: t.goalkeeper?.name || `Goleiro de ${t.name} (não informado)`,
+      tid: t.id, team: displayTeamName(t.name), goalkeeper: t.goalkeeper, name: t.goalkeeper?.name || `Goleiro do ${displayTeamName(t.name)} (não informado)`,
       conceded: acc[t.id].conceded, games: acc[t.id].games, average: Math.round((acc[t.id].conceded / acc[t.id].games) * 100) / 100,
     }))
     .sort((a, b) => a.conceded - b.conceded || b.games - a.games || a.name.localeCompare(b.name, 'pt-BR'));
@@ -960,7 +964,7 @@ export function goalkeeperRanking(c) {
  * (correção); chegando a 0, o atleta sai da lista. Sem assistências.
  */
 export function addGoals(c, tid, who, delta = 1, players = []) {
-  if (!teamOf(c, tid)) throw new RuleError('Escolha a equipe do atleta.');
+  if (!teamOf(c, tid)) throw new RuleError('Escolha o time do atleta.');
   const ref = typeof who === 'string' ? athleteRef(who, players) : who?.name ? { pid: who.pid || null, name: normalizeName(who.name) } : null;
   if (!ref) throw new RuleError('Informe o atleta que fez o gol.');
   const d = Number(delta);
@@ -1012,7 +1016,7 @@ export function scorerWarnings(c) {
   const out = [];
   for (const t of c.teams) {
     const launched = (c.scorers || []).filter((x) => x.tid === t.id).reduce((a, x) => a + x.goals, 0);
-    if (launched > scored[t.id]) out.push(`${t.name}: ${launched} gol(s) lançado(s) na artilharia, mas ${scored[t.id]} nos placares.`);
+    if (launched > scored[t.id]) out.push(`${displayTeamName(t.name)}: ${launched} gol(s) lançado(s) na artilharia, mas ${scored[t.id]} nos placares.`);
   }
   return out;
 }
@@ -1030,7 +1034,7 @@ export function setHighlight(c, data, players = []) {
   const ref = athleteRef(data?.name, players);
   if (!ref) throw new RuleError('Informe o atleta eleito destaque.');
   const tid = data.tid || null;
-  if (tid && !teamOf(c, tid)) throw new RuleError('Equipe não encontrada.');
+  if (tid && !teamOf(c, tid)) throw new RuleError('Time não encontrado.');
   const votes = String(data.votes ?? '').trim();
   const notes = String(data.notes ?? '').trim();
   if (votes.length > 300 || notes.length > 500) throw new RuleError('Texto muito longo nos votos ou nas observações.');
@@ -1045,7 +1049,7 @@ export function championshipAthletes(c) {
   const out = [];
   for (const t of c.teams) {
     for (const p of [t.goalkeeper, ...t.roster].filter(Boolean)) {
-      if (!out.some((x) => sameAthlete(x, p) && x.tid === t.id)) out.push({ ...p, tid: t.id, team: t.name });
+      if (!out.some((x) => sameAthlete(x, p) && x.tid === t.id)) out.push({ ...p, tid: t.id, team: displayTeamName(t.name) });
     }
   }
   return out;

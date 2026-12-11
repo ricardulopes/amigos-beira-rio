@@ -480,7 +480,7 @@ const champActions = {
     const t = teamOf(currentChampionship(), d.tid);
     const isSeed = (p) => t.seed && (p.pid ? p.pid === t.seed.pid : p.name === t.seed.name);
     openModal('champTeam', {
-      tid: t.id, name: t.name, seed: t.seed?.name || '', goalkeeper: t.goalkeeper?.name || '',
+      tid: t.id, name: teamName(currentChampionship(), t.id), seed: t.seed?.name || '', goalkeeper: t.goalkeeper?.name || '',
       seedOk: !!t.seed?.pid, goalkeeperOk: !!t.goalkeeper?.pid, // já ligados ao cadastro: aparecem como escolhidos
       rosterList: t.roster.filter((p) => !isSeed(p)).map((p) => p.name), rq: '', error: '',
     });

@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 330 testes)
+## 18. Testes automatizados (cobertura atual: 334 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1076,3 +1076,10 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   (d) Até a 1ª rodada terminar, os jogos 3 a 6 aparecem como "Perdedor do 1º jogo x …" e não aceitam placar. Corrigir um
   placar da 1ª rodada remonta os jogos 3 a 6 enquanto nenhum deles tiver placar; depois disso, só ajuste manual (↑ ↓ ⇄).
   A antiga ideia "no empate, a esquerda joga em seguida" foi descartada. Testes: `tests/championship.test.js` (RN-170).
+- **RN-171 — "Time N", cabeça de chave junto ao time e nomes sem reticências** *(pedido do dono em 2026-12-11)*.
+  (a) Times novos começam como **Time 1 a Time 4**; o nome criativo vai **entre parênteses no mesmo campo** (ex.:
+  `Time 4 (Acquaforça)`), até 30 caracteres (cabe em até 2 linhas em 360 px). Nome "Equipe N…" salvo antes é exibido
+  como "Time N…" (`displayTeamName`), sem precisar editar; ao editar o time, já grava como "Time". Os textos da aba
+  passaram a dizer "Time(s)" (subaba **👥 Times**). (b) A **tabela de classificação** e os **jogos** mostram, sob o nome
+  do time, o **👑 cabeça de chave** (`teamSeedName`). (c) Nomes de times **nunca são cortados com "…"**: quebram linha
+  (tabela, jogos e pênaltis), com colunas e espaçamentos ajustados para caber em até 2 linhas sem rolagem horizontal.
