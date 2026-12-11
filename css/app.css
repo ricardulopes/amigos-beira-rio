@@ -22,6 +22,7 @@
   --edge: #7C879E;       /* contorno de campos e caixas de marcar */
   --danger: #C62828;     /* fundo de perigo (texto branco) */
   --danger-fg: #B71C1C;  /* texto de perigo sobre o fundo da página */
+  --goal-fg: #1B7A3A;    /* gol a favor no campeonato (verde, contraste ≥ 4,5:1) */
   --danger-bg: #FDECEC;
   --live: #D32F2F;       /* ao vivo e posição 1 (texto branco) */
   --warn: #A35A00;
@@ -61,6 +62,7 @@
   --edge: #7F90BF;
   --bar: #0B1740;        /* igual a THEMES.dark.color */
   --danger-fg: #FF9A93;
+  --goal-fg: #7EE2A0;    /* gol a favor (campeonato) */
   --danger-bg: #3D1720;
   --brand: #1F4FBF;
   --brand-dark: #002B7F;
@@ -725,3 +727,16 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .team-c h3 .tnick { font-size: 14px; margin-top: 2px; }
 .team-num { font-size: 18px; font-weight: 800; padding: 6px 0; }
 
+/* lances do jogo (RN-173): gol a favor verde, gol contra vermelho */
+.evs { display: block; margin-top: 3px; }
+.ev { display: block; font-size: 11.5px; font-weight: 700; line-height: 1.3; overflow-wrap: break-word; }
+.ev.g { color: var(--goal-fg); }
+.ev.og { color: var(--danger-fg); }
+.ev-box { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+.ev-box h3 { font-size: 15px; margin: 0 0 6px; }
+.ev-team { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ev-list { list-style: none; margin: 4px 0; padding: 0; }
+.ev-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.ev-row .ev { font-size: 14px; }
+.ev-form { margin: 8px 0; padding: 10px; border: 1.5px solid var(--brand); border-radius: 12px; background: var(--surface-2); }
+.ev-form .field { margin: 8px 0 0; }

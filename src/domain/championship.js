@@ -98,7 +98,8 @@ export const CHAMP_REGULATION = [
     items: [
       'Campeão e vice-campeão.',
       'Goleiro menos vazado: calculado pelos gols sofridos pela equipe nos placares (tempo normal; pênaltis não contam).',
-      'Artilharia: gols lançados por atleta (sem assistências).',
+      'Artilharia: automática, pelos gols lançados em cada jogo (gol contra não conta).',
+      'Menção honrosa: maior assistente, pelas assistências lançadas nos jogos.',
       'Destaque: eleito por votação dos cabeças de chave.',
     ],
   },
@@ -431,8 +432,63 @@ function checkGoals(v) {
 
 const played = (m) => m && Number.isInteger(m.homeGoals) && Number.isInteger(m.awayGoals);
 
-/** Lança, corrige ou apaga (null, null) o placar de uma partida da fase de grupos (RN-161). */
-export function setGroupScore(c, matchId, homeGoals, awayGoals) {
+// ------------------------------------------------------------------ lances do jogo (RN-173)
+//
+// Cada lance: { id, side, type, scorer, assist }. `side` é o lado (home = esquerda, away = direita) do TIME DO JOGADOR
+// que fez o lance. type 'goal' = gol a favor (conta para o próprio lado; assistência opcional, do mesmo time);
+// type 'own' = gol contra (o jogador é do lado `side`, mas o gol conta para o adversário; nunca tem assistência).
+
+const otherSide = (side) => (side === 'home' ? 'away' : 'home');
+
+/** Confere e normaliza um lance. `who` pode vir como texto (nome) ou { pid, name }. */
+export function makeEvent({ id, side, type, scorer, assist } = {}, players = []) {
+  if (side !== 'home' && side !== 'away') throw new RuleError('Escolha o time do lance.');
+  if (type !== 'goal' && type !== 'own') throw new RuleError('Escolha gol ou gol contra.');
+  const ref = (who) => (typeof who === 'string' ? athleteRef(who, players) : who?.name ? { pid: who.pid || null, name: normalizeName(who.name) } : null);
+  const s = ref(scorer);
+  if (!s) throw new RuleError(type === 'own' ? 'Informe quem fez o gol contra.' : 'Informe o autor do gol.');
+  const a = type === 'goal' ? ref(assist) : null; // gol contra não tem assistência
+  if (a && sameAthlete(a, s)) throw new RuleError('A assistência precisa ser de outro jogador.');
+  return { id: id || newId('e'), side, type, scorer: s, assist: a || null };
+}
+
+/** Gols que os lances dão a cada lado (gol a favor → próprio lado; gol contra → adversário). */
+export function creditedGoals(events = []) {
+  const out = { home: 0, away: 0 };
+  for (const e of events || []) out[e.type === 'own' ? otherSide(e.side) : e.side]++;
+  return out;
+}
+
+/** Os lances não podem passar do placar (o placar pode ter gols ainda sem autor lançado). */
+function checkEventsFit(events, hg, ag) {
+  if (hg === null) return [];
+  const list = (events || []).map((e) => makeEvent(e));
+  const cr = creditedGoals(list);
+  if (cr.home > hg || cr.away > ag) {
+    throw new RuleError(`Há mais gols nos lances (${cr.home} x ${cr.away}) do que no placar (${hg} x ${ag}). Ajuste o placar ou tire um lance.`);
+  }
+  return list;
+}
+
+/** Inverte os lados dos lances (quando os lados do jogo são invertidos). */
+const flipEvents = (events) => (events || []).map((e) => ({ ...e, side: otherSide(e.side) }));
+
+/**
+ * Resumo dos lances de um jogo, por lado (cada lance aparece embaixo do time do jogador): gol a favor
+ * "Autor (Assistência)" e gol contra "Autor (contra)".
+ * @returns {{ home: {id, type, text}[], away: {id, type, text}[] }}
+ */
+export function matchSummary(m) {
+  const out = { home: [], away: [] };
+  for (const e of m?.events || []) {
+    const text = e.type === 'own' ? `${e.scorer.name} (contra)` : e.assist ? `${e.scorer.name} (${e.assist.name})` : e.scorer.name;
+    out[e.side].push({ id: e.id, type: e.type, text });
+  }
+  return out;
+}
+
+/** Lança, corrige ou apaga (null, null) o placar de uma partida da fase de grupos (RN-161), com os lances (RN-173). */
+export function setGroupScore(c, matchId, homeGoals, awayGoals, events) {
   const hg = checkGoals(homeGoals);
   const ag = checkGoals(awayGoals);
   if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
@@ -441,10 +497,12 @@ export function setGroupScore(c, matchId, homeGoals, awayGoals) {
   if (hg !== null && pos >= 2 && !firstRoundDone(c)) {
     throw new RuleError('Lance antes os 2 jogos da 1ª rodada: os jogos seguintes dependem deles (perdedores x perdedores e vencedores x vencedores).');
   }
+  const evs = checkEventsFit(events === undefined ? c.group[pos].events : events, hg, ag);
   return edit(c, (s) => {
     const m = s.group.find((x) => x.id === matchId);
     m.homeGoals = hg;
     m.awayGoals = ag;
+    m.events = evs;
     const who = `${teamName(s, m.home)} x ${teamName(s, m.away)}`;
     const arranged = pos < 2 && arrangeAfterFirstRound(s);
     const msg = hg === null ? `Placar apagado: ${who}.` : `Placar lançado: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}.`;
@@ -572,6 +630,7 @@ export function swapGroupSides(c, matchId) {
     const m = s.group.find((x) => x.id === matchId);
     [m.home, m.away] = [m.away, m.home];
     [m.homeGoals, m.awayGoals] = [m.awayGoals, m.homeGoals];
+    m.events = flipEvents(m.events); // cada lance continua com o time do jogador
     return { message: `Lados invertidos: ${teamName(s, m.home)} x ${teamName(s, m.away)}.` };
   });
 }
@@ -753,7 +812,7 @@ export function setLeaderSlot(c, slot) {
 function scoreOf(stored, home, away) {
   const stale = played(stored) && (stored.home !== home || stored.away !== away);
   const ok = played(stored) && !stale;
-  return { homeGoals: ok ? stored.homeGoals : null, awayGoals: ok ? stored.awayGoals : null, played: ok, stale };
+  return { homeGoals: ok ? stored.homeGoals : null, awayGoals: ok ? stored.awayGoals : null, played: ok, stale, events: ok ? stored.events || [] : [] };
 }
 
 /**
@@ -802,7 +861,7 @@ export function semifinalNote(c, m) {
   return `${teamName(c, m.winner)} venceu e vai à final.`;
 }
 
-export function setSemifinalScore(c, id, homeGoals, awayGoals) {
+export function setSemifinalScore(c, id, homeGoals, awayGoals, events) {
   if (id !== 'sf1' && id !== 'sf2') throw new RuleError('Semifinal não encontrada.');
   const sf = semifinals(c);
   if (!sf.ready) throw new RuleError(`As semifinais ainda não estão definidas. ${sf.reason}`);
@@ -810,8 +869,9 @@ export function setSemifinalScore(c, id, homeGoals, awayGoals) {
   const hg = checkGoals(homeGoals);
   const ag = checkGoals(awayGoals);
   if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
+  const evs = checkEventsFit(events === undefined ? m.events : events, hg, ag);
   return edit(c, (s) => {
-    s.knockout[id] = { home: m.home, away: m.away, homeGoals: hg, awayGoals: ag };
+    s.knockout[id] = { home: m.home, away: m.away, homeGoals: hg, awayGoals: ag, events: evs };
     if (hg === null) return { message: `Placar da semifinal ${m.label} apagado.` };
     const res = semifinals(s).matches.find((x) => x.id === id);
     return { message: `Semifinal: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}. ${semifinalNote(s, res)}` };
@@ -886,17 +946,18 @@ export function finalMatch(c) {
   };
 }
 
-export function setFinalScore(c, homeGoals, awayGoals) {
+export function setFinalScore(c, homeGoals, awayGoals, events) {
   const f = finalMatch(c);
   if (!f.ready) throw new RuleError(`A final ainda não está definida. ${f.reason}`);
   const hg = checkGoals(homeGoals);
   const ag = checkGoals(awayGoals);
   if ((hg === null) !== (ag === null)) throw new RuleError('Informe os gols das duas equipes (ou apague o placar inteiro).');
+  const evs = checkEventsFit(events === undefined ? f.events : events, hg, ag);
   return edit(c, (s) => {
     const prev = s.knockout.final;
     const keepPens = hg !== null && hg === ag && prev.home === f.home && prev.away === f.away && prev.homeGoals === prev.awayGoals && played(prev);
     s.knockout.final = {
-      home: f.home, away: f.away, homeGoals: hg, awayGoals: ag,
+      home: f.home, away: f.away, homeGoals: hg, awayGoals: ag, events: evs,
       penalties: keepPens ? prev.penalties : { first: prev.penalties?.first === 'away' ? 'away' : 'home', kicks: [] },
     };
     if (hg === null) return { message: 'Placar da final apagado.' };
@@ -955,8 +1016,22 @@ export function playedMatches(c) {
   const out = c.group.filter(played).map((m) => ({ ...m, stage: 'Fase de grupos' }));
   for (const m of semifinals(c).matches) if (m.played) out.push({ ...m, stage: 'Semifinal' });
   const f = finalMatch(c);
-  if (f.ready && f.played) out.push({ id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, stage: 'Final' });
+  if (f.ready && f.played) out.push({ id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, events: f.events, stage: 'Final' });
   return out;
+}
+
+/** Todos os lances dos jogos com placar, com o id do time do jogador (para artilharia e assistências). */
+function allEvents(c) {
+  return playedMatches(c).flatMap((m) => (m.events || []).map((e) => ({ ...e, tid: e.side === 'home' ? m.home : m.away, match: m })));
+}
+
+/** Jogos com gols ainda sem autor lançado (o placar tem mais gols do que os lances). */
+export function goalsWithoutAuthor(c) {
+  return playedMatches(c).map((m) => {
+    const cr = creditedGoals(m.events);
+    return { match: m, home: m.homeGoals - cr.home, away: m.awayGoals - cr.away };
+  }).filter((x) => x.home > 0 || x.away > 0)
+    .map((x) => `${teamName(c, x.match.home)} ${x.match.homeGoals} x ${x.match.awayGoals} ${teamName(c, x.match.away)}: ${x.home + x.away} gol(s) sem autor lançado.`);
 }
 
 /**
@@ -1023,16 +1098,42 @@ export function removeScorer(c, id) {
   });
 }
 
-/** Artilharia: mais gols primeiro; empate na mesma colocação (ordem alfabética só para exibir). */
-export function scorerRanking(c) {
-  const rows = (c.scorers || [])
-    .filter((x) => x.goals > 0)
-    .map((x) => ({ ...x, team: teamName(c, x.tid) }))
-    .sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name, 'pt-BR'));
-  rows.forEach((r, i) => {
-    r.position = i && rows[i - 1].goals === r.goals ? rows[i - 1].position : i + 1;
+/** Soma por atleta+time e ordena (mais primeiro; empate na mesma colocação, ordem alfabética só para exibir). */
+function rankAthletes(c, entries, key) {
+  const rows = [];
+  for (const e of entries) {
+    let r = rows.find((x) => x.tid === e.tid && sameAthlete(x, e));
+    if (!r) {
+      r = { id: e.id || `a:${e.tid}:${e.pid || nameKey(e.name)}`, pid: e.pid || null, name: e.name, tid: e.tid, team: teamName(c, e.tid), [key]: 0 };
+      rows.push(r);
+    }
+    r[key] += e.n;
+  }
+  const out = rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key] || a.name.localeCompare(b.name, 'pt-BR'));
+  out.forEach((r, i) => {
+    r.position = i && out[i - 1][key] === r[key] ? out[i - 1].position : i + 1;
   });
-  return rows;
+  return out;
+}
+
+/**
+ * Artilharia AUTOMÁTICA (RN-173): soma os gols a favor lançados nos jogos (gol contra não conta). Lançamentos manuais
+ * feitos antes desta regra (c.scorers) continuam somando, para não perder nada.
+ */
+export function scorerRanking(c) {
+  const fromGames = allEvents(c).filter((e) => e.type === 'goal').map((e) => ({ ...e.scorer, tid: e.tid, n: 1 }));
+  const manual = (c.scorers || []).map((x) => ({ id: x.id, pid: x.pid, name: x.name, tid: x.tid, n: x.goals }));
+  return rankAthletes(c, [...fromGames, ...manual], 'goals');
+}
+
+/** Assistências lançadas nos jogos, por atleta (RN-173). */
+export function assistRanking(c) {
+  return rankAthletes(c, allEvents(c).filter((e) => e.type === 'goal' && e.assist).map((e) => ({ ...e.assist, tid: e.tid, n: 1 })), 'assists');
+}
+
+/** Menção honrosa: o(s) maior(es) assistente(s) do campeonato (empate: todos os da 1ª colocação). */
+export function honorableMention(c) {
+  return assistRanking(c).filter((r) => r.position === 1);
 }
 
 /** Avisos: gols lançados para uma equipe acima do total de gols dela nos placares. */

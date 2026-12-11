@@ -72,4 +72,5 @@ export {
   setGroupScore, standings, tiebreakNotes, tieKey, setTieDraw, drawTie, clearTieDraw,
   setLeaderSlot, semifinals, semifinalNote, setSemifinalScore, penaltyStatus, finalMatch, setFinalScore, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, podium,
   playedMatches, goalkeeperRanking, addGoals, removeScorer, scorerRanking, scorerWarnings, setHighlight, championshipAthletes,
+  makeEvent, creditedGoals, matchSummary, goalsWithoutAuthor, assistRanking, honorableMention,
 } from './championship.js';

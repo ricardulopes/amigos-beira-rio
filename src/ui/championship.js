@@ -7,8 +7,8 @@ import { header } from './views.js';
 import { cloud } from '../cloud/sync.js';
 import {
   CHAMP_RULES, CHAMP_QUICK, CHAMP_REGULATION, TIEBREAK_CRITERIA, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
-  goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef, teamLineup,
-  bracketPlan, bracketWaiting, BRACKET_LABELS, teamParts,
+  goalkeeperRanking, scorerRanking, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef, teamLineup,
+  bracketPlan, bracketWaiting, BRACKET_LABELS, teamParts, matchSummary, creditedGoals, assistRanking, honorableMention, goalsWithoutAuthor,
 } from '../domain/index.js';
 
 /** Campeonato aberto na tela: o escolhido neste aparelho ou o mais recente. */
@@ -98,16 +98,23 @@ function teamCell(c, tid) {
   return `<span class="tnum">${esc(p.label)}</span>${p.nick ? `<span class="tnick">${esc(p.nick)}</span>` : ''}${p.seed ? `<small class="seedn">👑 ${esc(p.seed)}</small>` : ''}`;
 }
 
+/** Lances de um lado do jogo: gol a favor em verde "Autor (Assistência)", gol contra em vermelho "Autor (contra)". */
+function eventsList(list) {
+  if (!list?.length) return '';
+  return `<span class="evs">${list.map((e) => `<span class="ev ${e.type === 'own' ? 'og' : 'g'}">${e.type === 'own' ? '🔴' : '⚽'} ${esc(e.text)}</span>`).join('')}</span>`;
+}
+
 function scoreText(h, a) {
   return Number.isInteger(h) && Number.isInteger(a) ? `${h} <i>x</i> ${a}` : '<span class="muted">– x –</span>';
 }
 
 /** Linha de partida: mandante à direita, placar no meio, visitante à esquerda; admin toca para lançar. */
-function matchRow(c, { id, home, away, homeGoals, awayGoals, tag = '' }, admin, extra = '') {
+function matchRow(c, { id, home, away, homeGoals, awayGoals, events, tag = '' }, admin, extra = '') {
+  const sum = matchSummary({ events }); // resuminho dos lances embaixo de cada time (RN-173)
   const act = admin ? ` data-act="cscore" data-id="${esc(id)}" role="button" aria-label="Lançar placar ${esc(teamName(c, home))} x ${esc(teamName(c, away))}"` : '';
   return `<li class="match ${admin ? 'tap' : ''}"${act}>
     ${tag ? `<div class="mtag">${tag}</div>` : ''}
-    <div class="mline"><span class="h">${teamCell(c, home)}</span><b class="score">${scoreText(homeGoals, awayGoals)}</b><span class="a">${teamCell(c, away)}</span></div>
+    <div class="mline"><span class="h">${teamCell(c, home)}${eventsList(sum.home)}</span><b class="score">${scoreText(homeGoals, awayGoals)}</b><span class="a">${teamCell(c, away)}${eventsList(sum.away)}</span></div>
     ${extra}
   </li>`;
 }
@@ -201,7 +208,7 @@ function knockoutTab(c, admin) {
   else {
     const note = f.stale ? '<p class="alert warn small">As finalistas mudaram depois deste placar: lance o placar de novo.</p>'
       : f.needsPenalties ? '' : f.champion ? `<p class="small mnote">🏆 ${esc(teamName(c, f.champion))} campeã no tempo normal.</p>` : '<p class="muted small mnote">Empate no tempo normal: pênaltis (3 cobranças cada, depois alternadas).</p>';
-    finalHtml = matchRow(c, { id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, tag: 'Final' }, admin, note);
+    finalHtml = matchRow(c, { id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, events: f.events, tag: 'Final' }, admin, note);
   }
   return `${quickCard(false)}
     <section class="card"><h3>Ordem das semifinais</h3><p class="small">${choiceText}</p>${choice}</section>
@@ -274,8 +281,12 @@ function awardsTab(c, admin) {
   const gk = goalkeeperRanking(c);
   const gkRows = gk.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}<div class="muted small">${esc(r.team)}</div></td><td class="num"><b>${r.conceded}</b></td><td class="num">${r.games}</td><td class="num">${r.average.toFixed(2).replace('.', ',')}</td></tr>`).join('');
   const sc = scorerRanking(c);
-  const scRows = sc.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}<div class="muted small">${esc(r.team)}</div></td><td class="num"><b>${r.goals}</b></td>${admin ? `<td class="num act"><button class="btn small" data-act="cgoal" data-id="${esc(r.id)}" data-d="-1" aria-label="Tirar um gol de ${esc(r.name)}">−</button><button class="btn small" data-act="cgoal" data-id="${esc(r.id)}" data-d="1" aria-label="Somar um gol para ${esc(r.name)}">+</button></td>` : ''}</tr>`).join('');
-  const warns = scorerWarnings(c);
+  // RN-173: artilharia e assistências saem dos lances lançados nos jogos (sem lançamento manual duplicado)
+  const athleteRows = (list, key) => list.map((r) => `<tr class="${r.position === 1 ? 'q' : ''}"><td class="num">${r.position}º</td><td>${esc(r.name)}<div class="muted small">${esc(r.team)}</div></td><td class="num"><b>${r[key]}</b></td></tr>`).join('');
+  const scRows = athleteRows(sc, 'goals');
+  const as = assistRanking(c);
+  const top = honorableMention(c);
+  const missing = goalsWithoutAuthor(c);
   const h = c.highlight;
   return `<section class="card">
       <h3>🧤 Goleiro menos vazado <small class="muted">· automático</small></h3>
@@ -283,11 +294,16 @@ function awardsTab(c, admin) {
       <p class="muted small">GS = gols sofridos pela equipe nos placares (fase de grupos, semifinal e final, só tempo normal; pênaltis não contam). Empate em GS: fica à frente quem jogou mais partidas.</p>
     </section>
     <section class="card">
-      <h3>⚽ Artilharia <small class="muted">· manual</small></h3>
-      ${sc.length ? `<table class="tbl"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Gols</th>${admin ? '<th class="num">Ajuste</th>' : ''}</tr></thead><tbody>${scRows}</tbody></table>` : '<p class="muted small">Nenhum gol lançado ainda.</p>'}
-      ${warns.length ? `<ul class="warn-list small">${warns.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-      ${admin ? '<button class="btn primary wide" data-act="cgoal-new">➕ Lançar gol</button>' : ''}
-      <p class="muted small">Gols lançados por atleta e equipe, sem assistências.</p>
+      <h3>⚽ Artilharia <small class="muted">· automática pelos jogos</small></h3>
+      ${sc.length ? `<table class="tbl"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Gols</th></tr></thead><tbody>${scRows}</tbody></table>` : '<p class="muted small">Nenhum gol lançado nos jogos ainda.</p>'}
+      ${missing.length ? `<ul class="small champ-notes">${missing.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      <p class="muted small">Soma os gols lançados em cada jogo (toque no jogo → Lances do jogo). Gol contra não conta para a artilharia.</p>
+    </section>
+    <section class="card honor">
+      <h3>🎖️ Menção honrosa <small class="muted">· maior assistente</small></h3>
+      ${top.length ? `<p class="explain-big">${top.map((r) => `${esc(r.name)} <span class="muted small">(${esc(r.team)})</span>`).join(' · ')}</p><p class="small">${top[0].assists} assistência(s)${top.length > 1 ? ' — empatados' : ''}.</p>` : '<p class="muted small">Nenhuma assistência lançada ainda.</p>'}
+      ${as.length ? `<table class="tbl"><thead><tr><th class="num">#</th><th>Atleta</th><th class="num">Assist.</th></tr></thead><tbody>${athleteRows(as, 'assists')}</tbody></table>` : ''}
+      <p class="muted small">Automática pelas assistências lançadas nos jogos.</p>
     </section>
     <section class="card">
       <h3>🌟 Destaque <small class="muted">· votação dos cabeças de chave</small></h3>
@@ -320,7 +336,7 @@ export function championshipModal(m) {
   switch (m.type) {
     case 'champNew':
       return shell('Novo campeonato', `${err(m)}<label class="field"><span>Nome do campeonato</span><input id="m-ctitle" data-input="m:title" value="${esc(m.title || '')}" maxlength="60" autocomplete="off"></label>
-        <p class="muted small">Começa com Time 1 a Time 4 (o número é fixo; o nome de cada time é escolhido depois, ex.: Acquaforte F.C.) e as 6 partidas da fase de grupos. Os campeonatos anteriores continuam guardados.</p>`,
+        <p class="muted small">Começa com Time 1 a Time 4 (o nome de cada time é escolhido depois, ex.: Acquaforte F.C.) e as 6 partidas da fase de grupos. Os campeonatos anteriores continuam guardados.</p>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="champ-create">Criar</button>');
     case 'champEdit':
       return shell('Campeonato', `${err(m)}<label class="field"><span>Nome do campeonato</span><input id="m-ctitle" data-input="m:title" value="${esc(m.title || '')}" maxlength="60" autocomplete="off"></label>
@@ -328,7 +344,7 @@ export function championshipModal(m) {
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="champ-rename">Salvar nome</button>');
     case 'champTeam':
       return shell(`Editar ${teamParts(c, m.tid).label}`, `${err(m)}
-        <div class="field"><span>Número</span><div class="team-num">${esc(teamParts(c, m.tid).label)} <small class="muted">fixo</small></div></div>
+        <div class="field"><span>Time</span><div class="team-num">${esc(teamParts(c, m.tid).label)}</div></div>
         <label class="field"><span>Nome do time <small>(escolhido pelo cabeça de chave · opcional)</small></span><input id="m-tnick" data-input="m:nick" value="${esc(m.nick || '')}" maxlength="${CHAMP_RULES.maxNameLength}" placeholder="ex.: Acquaforte F.C." autocomplete="off" autocapitalize="words"></label>
         ${singlePicker(m, 'seed', '👑 Cabeça de chave <small>(linha ou goleiro)</small>', 'm-tseed')}
         ${singlePicker(m, 'goalkeeper', '🧤 Goleiro titular <small>(só goleiros)</small>', 'm-tgk')}
@@ -463,6 +479,49 @@ function scoreModal(c, m) {
     <div class="score-edit"><span class="tn">${esc(teamName(c, m.home))}</span>${step('hg')}</div>
     <div class="score-edit"><span class="tn">${esc(teamName(c, m.away))}</span>${step('ag')}</div>
     <p class="muted small">Placar do tempo normal. ${hint}</p>
+    ${eventsEditor(c, m)}
     ${m.played ? '<button class="btn danger-ghost wide" data-act="cscore-clear">Apagar placar</button>' : ''}`,
-  '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cscore-save">Salvar placar</button>');
+  '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cscore-save">Salvar placar</button>', 'tall');
+}
+
+/**
+ * Lances do jogo (RN-173): por time, gol (autor + assistência opcional) e gol contra (só o autor, do próprio time).
+ * Adicionar um lance que passa do placar aumenta o placar; o placar não desce abaixo dos lances.
+ */
+function eventsEditor(c, m) {
+  const events = m.events || [];
+  const cr = creditedGoals(events);
+  const missing = Math.max(0, m.hg - cr.home) + Math.max(0, m.ag - cr.away);
+  const block = (side) => {
+    const tid = side === 'home' ? m.home : m.away;
+    const items = events.map((e, i) => ({ e, i })).filter(({ e }) => e.side === side).map(({ e, i }) => {
+      const text = e.type === 'own' ? `${e.scorer.name} (contra)` : e.assist ? `${e.scorer.name} (${e.assist.name})` : e.scorer.name;
+      return `<li class="ev-row"><span class="ev ${e.type === 'own' ? 'og' : 'g'}">${e.type === 'own' ? '🔴' : '⚽'} ${esc(text)}</span><button class="btn small danger-ghost" data-act="cev-del" data-i="${i}" aria-label="Tirar o lance">✕</button></li>`;
+    }).join('');
+    return `<div class="ev-team"><b>${esc(teamName(c, tid))}</b>
+      ${items ? `<ul class="ev-list">${items}</ul>` : '<p class="muted small">Nenhum lance.</p>'}
+      <div class="row-btns"><button class="btn small" data-act="cev-new" data-side="${side}" data-type="goal">⚽ Gol</button><button class="btn small danger-ghost" data-act="cev-new" data-side="${side}" data-type="own">🔴 Gol contra</button></div></div>`;
+  };
+  let form = '';
+  if (m.evSide) {
+    const tid = m.evSide === 'home' ? m.home : m.away;
+    const pool = championshipAthletes(c).filter((p) => p.tid === tid);
+    const own = m.evType === 'own';
+    const chips = (k, list, cur) => list.map((p) => `<button class="chip ${cur === p.name ? 'on' : ''}" data-act="m-set" data-k="${k}" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('');
+    form = `<div class="ev-form">
+      <b>${own ? `🔴 Gol contra — jogador do ${esc(teamName(c, tid))}` : `⚽ Gol do ${esc(teamName(c, tid))}`}</b>
+      ${own ? `<p class="muted small">Fica embaixo do ${esc(teamName(c, tid))}, em vermelho; o gol conta para o adversário. Sem assistência.</p>` : ''}
+      <div class="field"><span>${own ? 'Quem fez o gol contra' : 'Autor do gol'}</span>
+        ${pool.length ? `<div class="chips wrap pick-box sm">${chips('evScorer', pool, m.evScorer)}</div>` : ''}
+        <input id="m-evscorer" class="search" data-input="m:evScorer" value="${esc(m.evScorer || '')}" placeholder="ou digite o nome" autocomplete="off" autocapitalize="words"></div>
+      ${own ? '' : `<div class="field"><span>Assistência (opcional)</span>
+        <div class="chips wrap pick-box sm"><button class="chip ${!m.evAssist ? 'on' : ''}" data-act="m-set" data-k="evAssist" data-v="">Sem assistência</button>${chips('evAssist', pool.filter((p) => p.name !== m.evScorer), m.evAssist)}</div>
+        <input id="m-evassist" class="search" data-input="m:evAssist" value="${esc(m.evAssist || '')}" placeholder="ou digite o nome" autocomplete="off" autocapitalize="words"></div>`}
+      <div class="row-btns"><button class="btn small" data-act="cev-cancel">Cancelar lance</button><button class="btn small primary" data-act="cev-add">Adicionar lance</button></div>
+    </div>`;
+  }
+  return `<section class="ev-box"><h3>Lances do jogo</h3>
+    ${block('home')}${block('away')}${form}
+    ${missing ? `<p class="muted small">${missing} gol(s) do placar ainda sem autor lançado (opcional).</p>` : ''}
+    <p class="muted small">Os gols lançados aqui alimentam a artilharia; as assistências, a menção honrosa.</p></section>`;
 }

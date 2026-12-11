@@ -199,8 +199,13 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
   com desempate por vitórias → saldo → gols pró → confronto direto → sorteio (feito no app ou registrado do campo).
 - **🏅 Mata-mata**: semifinais 1º x 4º e 2º x 3º (empate: avança o mais bem classificado); o 1º colocado escolhe
   jogar a 1ª ou a 2ª partida. Final com pênaltis (3 cobranças cada e depois alternadas), registrados cobrança a cobrança.
-- **⭐ Prêmios**: goleiro menos vazado (automático pelos placares), artilharia (lançada à mão) e destaque eleito
-  pelos cabeças de chave (com votos e observações).
+- **Lances do jogo**: ao tocar num jogo, além do placar, registre por time **⚽ Gol** (autor + assistência opcional) e
+  **🔴 Gol contra** (só o autor, que é do próprio time; o gol conta para o adversário). Um lance que passa do placar
+  aumenta o placar sozinho, e o placar não desce abaixo dos lances. Embaixo de cada time aparece o resuminho: gol em
+  verde "Autor (Assistência)" e gol contra em vermelho "Autor (contra)".
+- **⭐ Prêmios**: goleiro menos vazado (automático pelos placares), **artilharia automática** pelos gols lançados nos
+  jogos, **🎖️ menção honrosa ao maior assistente** (automática pelas assistências) e destaque eleito pelos cabeças de
+  chave (com votos e observações).
 
 **Para o campeonato ir para a nuvem**, rode de novo o `supabase/schema.sql` no SQL Editor do Supabase (cria a tabela
 `campeonatos`; pode rodar sem medo: nada é apagado e nenhum atleta é recriado). Antes disso, o campeonato fica só no aparelho de quem lançou e a

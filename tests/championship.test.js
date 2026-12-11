@@ -843,7 +843,7 @@ suite('Campeonato — "Time N", cabeça de chave junto ao time e nomes sem retic
     const ui = await read('../src/ui/championship.js');
     assert.ok(/function teamCell\(c, tid\)[\s\S]*?teamParts\(c, tid\)[\s\S]*?class="seedn">👑/.test(ui));
     assert.ok(/<td class="tn">\$\{teamCell\(c, r\.tid\)\}<\/td>/.test(ui), 'classificação');
-    assert.ok(/<span class="h">\$\{teamCell\(c, home\)\}<\/span>[\s\S]*?<span class="a">\$\{teamCell\(c, away\)\}<\/span>/.test(ui), 'jogos');
+    assert.ok(/<span class="h">\$\{teamCell\(c, home\)\}[\s\S]*?<span class="a">\$\{teamCell\(c, away\)\}/.test(ui), 'jogos');
     assert.ok(!/Equipe 1 a 4|'👥 Equipes'|<th>Equipe<\/th>/.test(ui), 'textos da aba usam "Time"');
   });
 
@@ -914,5 +914,112 @@ suite('Campeonato — "Time N" fixo, nome do time em campo próprio e 3 linhas (
     assert.ok(/^\.tbl\.std th:nth-child\(n\+3\), \.tbl\.std td:nth-child\(n\+3\) \{[^}]*text-align: center/m.test(css), 'P a SG centralizadas');
     assert.ok(/^\.tbl\.std th:nth-child\(n\+3\) \{ width: 23px; \}/m.test(css), 'colunas numéricas com a mesma largura');
     assert.ok(/^\.tbl\.std th:last-child, \.tbl\.std td:last-child \{ padding-right: 7px; \}/m.test(css), 'SG com margem até a borda');
+  });
+});
+
+suite('Campeonato — lances: gol, assistência e gol contra; artilharia e menção honrosa automáticas (RN-173)', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+  const PL = [{ id: 'p1', name: 'Igor', type: 'line' }, { id: 'p2', name: 'Thiago', type: 'line' }, { id: 'p3', name: 'Renato', type: 'line' }];
+  const setup = async () => {
+    const d = await import('../src/domain/index.js');
+    let c = d.createChampionship();
+    c = d.setTeam(c, 't1', { nick: 'Azul', seed: 'Igor', roster: 'Thiago' }, PL).state;
+    c = d.setTeam(c, 't4', { nick: 'Branco', seed: 'Renato' }, PL).state;
+    return { d, c }; // 1º jogo: t1 (esquerda) x t4 (direita)
+  };
+  const ev = (d, side, type, scorer, assist) => d.makeEvent({ side, type, scorer, assist }, PL);
+
+  test('Sem a palavra "fixo" ao lado do Time N', async () => {
+    const ui = await read('../src/ui/championship.js');
+    assert.ok(!/fixo<\/small>|>fixo</.test(ui));
+    assert.ok(/class="team-num">\$\{esc\(teamParts\(c, m\.tid\)\.label\)\}<\/div>/.test(ui), 'Time N continua aparecendo (não editável)');
+  });
+
+  test('Gol com assistência opcional; gol contra nunca tem assistência', async () => {
+    const { d } = await setup();
+    const g1 = ev(d, 'home', 'goal', 'Igor', 'Thiago');
+    assert.deepEqual([g1.scorer, g1.assist], [{ pid: 'p1', name: 'Igor' }, { pid: 'p2', name: 'Thiago' }]);
+    assert.equal(ev(d, 'home', 'goal', 'Igor', '').assist, null, 'assistência pode ficar vazia');
+    assert.equal(ev(d, 'away', 'own', 'Renato', 'Igor').assist, null, 'gol contra ignora assistência');
+    assert.throws(() => ev(d, 'home', 'goal', 'Igor', 'igor'), /outro jogador/);
+    assert.throws(() => ev(d, 'home', 'goal', ''), /autor/);
+    assert.deepEqual(d.creditedGoals([g1, ev(d, 'away', 'own', 'Renato')]), { home: 2, away: 0 }, 'gol contra do jogador da direita conta para a esquerda');
+  });
+
+  test('Placar e lances consistentes: lances não passam do placar; apagar o placar apaga os lances', async () => {
+    const { d, c: c0 } = await setup();
+    const id = c0.group[0].id;
+    const evs = [ev(d, 'home', 'goal', 'Igor', 'Thiago'), ev(d, 'away', 'own', 'Renato')];
+    assert.throws(() => d.setGroupScore(c0, id, 1, 0, evs), /mais gols nos lances/);
+    let c = d.setGroupScore(c0, id, 3, 1, evs).state; // 1 gol da esquerda e 1 da direita ainda sem autor: permitido
+    assert.equal(c.group[0].events.length, 2);
+    assert.deepEqual(d.goalsWithoutAuthor(c).length, 1);
+    c = d.setGroupScore(c, id, 2, 0).state; // só o placar: os lances continuam
+    assert.equal(c.group[0].events.length, 2);
+    assert.throws(() => d.setGroupScore(c, id, 1, 0), /mais gols nos lances/);
+    c = d.setGroupScore(c, id, null, null).state;
+    assert.deepEqual(c.group[0].events, []);
+  });
+
+  test('Resuminho por time: gol "Autor (Assistência)"; gol contra "Autor (contra)" embaixo do time do jogador', async () => {
+    const { d, c: c0 } = await setup();
+    const c = d.setGroupScore(c0, c0.group[0].id, 2, 0, [ev(d, 'home', 'goal', 'Igor', 'Thiago'), ev(d, 'away', 'own', 'Renato')]).state;
+    const s = d.matchSummary(c.group[0]);
+    assert.deepEqual(s.home.map((x) => [x.type, x.text]), [['goal', 'Igor (Thiago)']]);
+    assert.deepEqual(s.away.map((x) => [x.type, x.text]), [['own', 'Renato (contra)']]);
+    const sw = d.swapGroupSides(c, c.group[0].id).state; // lados invertidos: cada lance segue o time do jogador
+    assert.deepEqual(d.matchSummary(sw.group[0]).away.map((x) => x.text), ['Igor (Thiago)']);
+    assert.deepEqual(d.creditedGoals(sw.group[0].events), { home: 0, away: 2 });
+  });
+
+  test('Artilharia automática pelos jogos (gol contra não conta) e menção honrosa ao maior assistente', async () => {
+    const { d, c: c0 } = await setup();
+    let c = d.setGroupScore(c0, c0.group[0].id, 3, 1, [
+      ev(d, 'home', 'goal', 'Igor', 'Thiago'), ev(d, 'home', 'goal', 'Igor'), ev(d, 'home', 'goal', 'Thiago', 'Igor'), ev(d, 'away', 'goal', 'Renato'),
+    ]).state;
+    c = d.setGroupScore(c, c.group[1].id, 0, 1, [ev(d, 'home', 'own', 'Fulano')]).state; // gol contra: ninguém ganha gol
+    const sc = d.scorerRanking(c);
+    assert.deepEqual(sc.map((r) => [r.name, r.goals, r.position]), [['Igor', 2, 1], ['Renato', 1, 2], ['Thiago', 1, 2]]);
+    assert.ok(!sc.some((r) => r.name === 'Fulano'));
+    assert.deepEqual(d.assistRanking(c).map((r) => [r.name, r.assists]), [['Igor', 1], ['Thiago', 1]]);
+    assert.deepEqual(d.honorableMention(c).map((r) => r.name), ['Igor', 'Thiago'], 'empate: os dois recebem a menção');
+    c = d.setGroupScore(c, c.group[0].id, 4, 1, [...c.group[0].events, ev(d, 'home', 'goal', 'Igor', 'Thiago')]).state;
+    assert.deepEqual(d.honorableMention(c).map((r) => [r.name, r.assists]), [['Thiago', 2]]);
+    assert.equal(d.scorerRanking(c)[0].goals, 3);
+  });
+
+  test('Semifinal e final guardam os lances e somam na artilharia', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = withScores(BY_GD); // ordem t1, t2, t4, t3 → sf1 t1 x t3, sf2 t2 x t4
+    c = d.setSemifinalScore(c, 'sf1', 1, 0, [d.makeEvent({ side: 'home', type: 'goal', scorer: 'Ari' })]).state;
+    c = d.setSemifinalScore(c, 'sf2', 0, 1).state;
+    c = d.setFinalScore(c, 1, 0, [d.makeEvent({ side: 'home', type: 'goal', scorer: 'Ari', assist: 'Bia' })]).state;
+    c = d.setSemifinalScore(c, 'sf1', 2, 0).state; // corrigir só o placar mantém o lance
+    assert.equal(d.semifinals(c).matches.find((m) => m.id === 'sf1').events.length, 1);
+    assert.deepEqual(d.scorerRanking(c).map((r) => [r.name, r.goals]), [['Ari', 2]]);
+    assert.deepEqual(d.honorableMention(c).map((r) => r.name), ['Bia']);
+  });
+
+  test('Tela: lances embaixo de cada time, verde/vermelho, prêmios sem lançamento manual de gol', async () => {
+    const ui = await read('../src/ui/championship.js');
+    assert.ok(/<span class="h">\$\{teamCell\(c, home\)\}\$\{eventsList\(sum\.home\)\}<\/span>/.test(ui) && /\$\{teamCell\(c, away\)\}\$\{eventsList\(sum\.away\)\}/.test(ui));
+    assert.ok(/class="ev \$\{e\.type === 'own' \? 'og' : 'g'\}"/.test(ui));
+    assert.ok(/Menção honrosa/.test(ui) && /honorableMention\(c\)/.test(ui));
+    assert.ok(!/data-act="cgoal-new"/.test(ui), 'sem botão de lançar gol manual na premiação');
+    assert.ok(/data-act="cev-new" data-side="\$\{side\}" data-type="goal"/.test(ui) && /data-type="own"/.test(ui), 'gol e gol contra na janela do jogo');
+    const css = await read('../css/app.css');
+    assert.ok(/^\.ev\.g \{ color: var\(--goal-fg\); \}/m.test(css) && /^\.ev\.og \{ color: var\(--danger-fg\); \}/m.test(css));
+    // verde legível nos dois temas (contraste ≥ 4,5:1 sobre o fundo dos cartões)
+    const hex = (h) => h.match(/\w\w/g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const lum = (h) => { const [r, g, b] = hex(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6})/g)].map((m) => [m[1], m[2]]));
+    const light = vars(css.match(/:root \{([\s\S]*?)\}/)[1]);
+    const dark = vars(css.match(/:root\[data-theme="dark"\] \{([\s\S]*?)\}/)[1]);
+    for (const [n, v] of [['claro', light], ['escuro', dark]]) assert.ok(ratio(v['goal-fg'], v.surface) >= 4.5, `verde do gol no tema ${n}`);
   });
 });

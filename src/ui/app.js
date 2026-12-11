@@ -15,7 +15,7 @@ import {
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
   createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
   setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
-  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick,
+  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick, makeEvent, creditedGoals,
 } from '../domain/index.js';
 import { championshipView, currentChampionship } from './championship.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
@@ -423,10 +423,10 @@ function champExec(fn) {
 }
 
 /** Placar de qualquer partida: g1…g6 (grupos), sf1/sf2 (semifinais) ou final. */
-function champScore(c, id, h, a) {
-  if (id === 'final') return setFinalScore(c, h, a);
-  if (id === 'sf1' || id === 'sf2') return setSemifinalScore(c, id, h, a);
-  return setGroupScore(c, id, h, a);
+function champScore(c, id, h, a, events) {
+  if (id === 'final') return setFinalScore(c, h, a, events);
+  if (id === 'sf1' || id === 'sf2') return setSemifinalScore(c, id, h, a, events);
+  return setGroupScore(c, id, h, a, events);
 }
 
 function champConfirm(title, text, okText, fn) {
@@ -548,26 +548,57 @@ const champActions = {
     if (d.id === 'final') {
       const f = finalMatch(c);
       if (!f.ready) return toast(f.reason, 'error');
-      x = { home: f.home, away: f.away, hg: f.played ? f.homeGoals : 0, ag: f.played ? f.awayGoals : 0, played: f.played, title: 'Placar da final' };
+      x = { home: f.home, away: f.away, hg: f.played ? f.homeGoals : 0, ag: f.played ? f.awayGoals : 0, played: f.played, events: f.events || [], title: 'Placar da final' };
     } else if (d.id === 'sf1' || d.id === 'sf2') {
       const s = semifinals(c).matches.find((m) => m.id === d.id);
       if (!s) return toast('As semifinais ainda não estão definidas.', 'error');
-      x = { home: s.home, away: s.away, hg: s.played ? s.homeGoals : 0, ag: s.played ? s.awayGoals : 0, played: s.played, title: `Semifinal ${s.label}` };
+      x = { home: s.home, away: s.away, hg: s.played ? s.homeGoals : 0, ag: s.played ? s.awayGoals : 0, played: s.played, events: s.events || [], title: `Semifinal ${s.label}` };
     } else {
       const g = c.group.find((m) => m.id === d.id);
       const played = Number.isInteger(g.homeGoals);
-      x = { home: g.home, away: g.away, hg: played ? g.homeGoals : 0, ag: played ? g.awayGoals : 0, played, title: `${g.round}ª rodada` };
+      x = { home: g.home, away: g.away, hg: played ? g.homeGoals : 0, ag: played ? g.awayGoals : 0, played, events: g.events || [], title: `${g.round}ª rodada` };
     }
-    openModal('champScore', { id: d.id, ...x, error: '' });
+    x.events = JSON.parse(JSON.stringify(x.events));
+    openModal('champScore', { id: d.id, ...x, evSide: null, error: '' });
   },
   'cs-step': (d) => {
     const m = app.ui.modal;
-    m[d.side] = Math.max(0, Math.min(99, m[d.side] + Number(d.d)));
+    // RN-173: o placar não desce abaixo dos gols já lançados nos lances
+    const cr = creditedGoals(m.events);
+    const min = d.side === 'hg' ? cr.home : cr.away;
+    m[d.side] = Math.max(min, Math.min(99, m[d.side] + Number(d.d)));
+    render();
+  },
+  // lances do jogo (RN-173): gol com assistência opcional e gol contra
+  'cev-new': (d) => {
+    Object.assign(app.ui.modal, { evSide: d.side, evType: d.type, evScorer: '', evAssist: '', error: '' });
+    render();
+  },
+  'cev-cancel': () => {
+    app.ui.modal.evSide = null;
+    render();
+  },
+  'cev-add': () => {
+    const m = app.ui.modal;
+    try {
+      const e = makeEvent({ side: m.evSide, type: m.evType, scorer: m.evScorer, assist: m.evAssist }, app.db.players);
+      m.events = [...(m.events || []), e];
+      const cr = creditedGoals(m.events);
+      m.hg = Math.max(m.hg, cr.home); // lance além do placar aumenta o placar
+      m.ag = Math.max(m.ag, cr.away);
+      Object.assign(m, { evSide: null, error: '' });
+    } catch (err) {
+      m.error = err.message;
+    }
+    render();
+  },
+  'cev-del': (d) => {
+    app.ui.modal.events.splice(Number(d.i), 1);
     render();
   },
   'cscore-save': () => {
     const m = app.ui.modal;
-    champExec((c) => champScore(c, m.id, m.hg, m.ag));
+    champExec((c) => champScore(c, m.id, m.hg, m.ag, m.events));
   },
   'cscore-clear': () => {
     const m = app.ui.modal;

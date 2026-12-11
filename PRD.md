@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 338 testes)
+## 18. Testes automatizados (cobertura atual: 345 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1092,3 +1092,17 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   **Time N** · **nome do time** · **👑 cabeça de chave**, sem reticências e sem quebrar palavras no meio (nome com mais de
   ~16 caracteres pode ocupar 2 linhas na coluna estreita da tabela, quebrando entre palavras). (c) Colunas **P, J, V, E,
   D, GP, GC, SG** com a mesma largura, centralizadas, e o SG com margem até a borda direita em 360 px.
+- **RN-173 — Lances do jogo, artilharia automática e menção honrosa** *(pedido do dono em 2026-12-11; altera a RN-167)*.
+  (a) Na janela de cada jogo (grupos, semifinais e final), além do placar, o admin registra **lances** por time:
+  **gol** (autor + **assistência opcional**, do mesmo time e diferente do autor) e **gol contra** (só o autor, **sem
+  assistência**). **Decisão de interpretação:** o gol contra fica do lado do **time do jogador que o fez** (em vermelho,
+  embaixo dele) e o gol conta para o adversário. (b) **Consistência:** os gols dos lances nunca passam do placar
+  (adicionar um lance além do placar aumenta o placar; o placar não desce abaixo dos lances; salvar com mais lances que
+  gols é recusado). O placar pode ter gols ainda sem autor (aviso informativo em Prêmios). Apagar o placar apaga os
+  lances; corrigir só o placar mantém os lances; inverter os lados do jogo leva cada lance junto com o time do jogador.
+  (c) **Resuminho** embaixo de cada time no jogo: gol em **verde** "Autor (Assistência)" (`--goal-fg`, contraste ≥ 4,5:1
+  nos dois temas) e gol contra em **vermelho** "Autor (contra)". (d) **Prêmios:** a **artilharia passa a ser automática**
+  pelos gols dos lances (gol contra não conta; lançamentos manuais antigos continuam somando); **menção honrosa ao maior
+  assistente** automática pelas assistências (empate: todos da 1ª colocação, com o ranking de assistências); goleiro menos
+  vazado continua automático pelos placares; destaque continua manual. (e) O "Time N" na janela de edição aparece sem a
+  palavra "fixo" (continua não editável).
