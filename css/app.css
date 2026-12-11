@@ -740,3 +740,11 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .ev-row .ev { font-size: 14px; }
 .ev-form { margin: 8px 0; padding: 10px; border: 1.5px solid var(--brand); border-radius: 12px; background: var(--surface-2); }
 .ev-form .field { margin: 8px 0 0; }
+/* placar da janela do jogo (RN-174): dois lados idênticos, número em caixa fixa, calculado pelos lances */
+.sb { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: start; row-gap: 6px; margin: 4px 0 6px; }
+.sb-num { justify-self: center; display: flex; align-items: center; justify-content: center; width: 76px; height: 64px;
+  font-size: 34px; font-weight: 800; border-radius: 14px; background: var(--surface-2); border: 1.5px solid var(--line); color: var(--text); }
+.sb-x { align-self: center; text-align: center; color: var(--muted); font-weight: 700; }
+.sb-team { text-align: center; font-size: 14px; line-height: 1.25; overflow-wrap: break-word; min-width: 0; }
+.ev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ev-head h3 { margin: 0; }

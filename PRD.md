@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 347 testes)
+## 18. Testes automatizados (cobertura atual: 350 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1110,3 +1110,10 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   para **60** (`CHAMP_RULES.maxNameLength`, que vale tanto na validação quanto no `maxlength` da janela), para aceitar
   nomes como "Tudo Nosso Nada Deles FC" com folga. Nomes longos aparecem inteiros: quebram entre palavras na tabela, nos
   jogos e nos cards dos times (um nome de 60 caracteres ocupa até 4 linhas na coluna da tabela em 360 px), sem reticências.
+- **RN-174 — Placar automático pelos lances, lados simétricos e Desfazer** *(pedido do dono em 2026-12-11; altera a
+  RN-173 (b))*. (a) Na janela do jogo **não há mais +/−**: o placar é **calculado pelos lances** (gol a favor → próprio
+  time; gol contra → adversário) e salvar grava os lances com esse placar (`setMatchEvents`; sem lance = 0 x 0). Todo gol
+  do placar vem de um lance (gol com autor e assistência opcional; gol contra sem assistência). Jogo salvo antes com
+  placar diferente dos lances mostra um aviso: ao salvar, vale o placar dos lances. (b) Os dois lados do placar têm
+  **exatamente o mesmo tamanho** em 360 px (grade de 2 colunas iguais; número numa caixa fixa de 76 × 64 px; nome do time
+  embaixo, quebrando linha). (c) Botão **↩ Desfazer** tira o último lance lançado (além do ✕ de cada lance).

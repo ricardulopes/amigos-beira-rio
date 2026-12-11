@@ -1053,3 +1053,55 @@ suite('Campeonato — nome do time longo (até 60 caracteres)', () => {
     assert.ok(/^\.tnick \{[^}]*overflow-wrap: break-word/m.test(css) && !/^\.tnick \{[^}]*(ellipsis|nowrap)/m.test(css));
   });
 });
+
+suite('Campeonato — placar automático pelos lances, lados simétricos e desfazer (RN-174)', () => {
+  const read = async (rel) => {
+    const url = new URL(rel, import.meta.url);
+    if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+    return (await import('node:fs/promises')).readFile(url, 'utf8');
+  };
+  const PL = [{ id: 'p1', name: 'Isaías', type: 'line' }, { id: 'p2', name: 'Balão', type: 'line' }, { id: 'p3', name: 'Erik', type: 'line' }];
+
+  test('O placar é exatamente o que os lances dão (gol → próprio lado; gol contra → adversário); sem lance = 0 x 0', async () => {
+    const d = await import('../src/domain/index.js');
+    const c0 = d.createChampionship();
+    const id = c0.group[0].id; // Time 1 (esquerda) x Time 4 (direita)
+    const E = (side, type, s, a) => d.makeEvent({ side, type, scorer: s, assist: a }, PL);
+    let c = d.setMatchEvents(c0, id, [E('home', 'goal', 'Isaías', 'Balão'), E('home', 'own', 'Fulano'), E('away', 'own', 'Erik')]).state;
+    const m = c.group.find((x) => x.id === id);
+    assert.deepEqual([m.homeGoals, m.awayGoals], [2, 1], 'gol do Isaías + contra do Erik para a esquerda; contra do Fulano para a direita');
+    assert.equal(m.events.length, 3);
+    c = d.setMatchEvents(c, id, m.events.slice(0, 1)).state; // tirou dois lances: o placar acompanha
+    assert.deepEqual([c.group[0].homeGoals, c.group[0].awayGoals], [1, 0]);
+    c = d.setMatchEvents(c, id, []).state;
+    assert.deepEqual([c.group[0].homeGoals, c.group[0].awayGoals], [0, 0], 'jogo sem gol: 0 x 0');
+  });
+
+  test('Semifinal e final também têm o placar pelos lances', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = withScores(BY_GD);
+    c = d.setMatchEvents(c, 'sf1', [d.makeEvent({ side: 'away', type: 'goal', scorer: 'Ari' })]).state;
+    const sf1 = d.semifinals(c).matches.find((x) => x.id === 'sf1');
+    assert.deepEqual([sf1.homeGoals, sf1.awayGoals, sf1.winner], [0, 1, 't3']);
+    c = d.setMatchEvents(c, 'sf2', []).state; // 0 x 0: avança o 2º colocado
+    c = d.setMatchEvents(c, 'final', [d.makeEvent({ side: 'home', type: 'own', scorer: 'Bia' })]).state;
+    const f = d.finalMatch(c);
+    assert.deepEqual([f.homeGoals, f.awayGoals, f.champion], [0, 1, 't2']);
+  });
+
+  test('Janela do jogo: sem +/− solto, placar pelos lances, os dois lados com o mesmo tamanho e botão Desfazer', async () => {
+    const ui = await read('../src/ui/championship.js');
+    const modal = ui.match(/function scoreModal\(c, m\) \{([\s\S]*?)\n\}/)?.[1] || '';
+    assert.ok(modal.length > 0);
+    assert.ok(!/cs-step|stepper/.test(modal), 'sem botões de mudar o placar à mão');
+    assert.ok(/const cr = creditedGoals\(m\.events\)/.test(modal) && /id="sb-home">\$\{cr\.home\}/.test(modal) && /id="sb-away">\$\{cr\.away\}/.test(modal));
+    assert.ok(/data-act="cev-undo"/.test(ui), 'botão Desfazer');
+    const css = await read('../css/app.css');
+    assert.ok(/^\.sb \{[^}]*grid-template-columns: minmax\(0, 1fr\) 24px minmax\(0, 1fr\)/m.test(css), 'duas colunas iguais');
+    assert.ok(/^\.sb-num \{[^}]*width: 76px; height: 64px/m.test(css), 'caixa do número com tamanho fixo nos dois lados');
+    const app = await read('../src/ui/app.js');
+    assert.ok(/'cev-undo': \(\) => \{\s*const m = app\.ui\.modal;\s*if \(m\.events\?\.length\) m\.events\.pop\(\);/.test(app), 'desfaz o último lance');
+    assert.ok(/champExec\(\(c\) => setMatchEvents\(c, m\.id, m\.events\)\)/.test(app), 'salvar grava os lances e o placar sai deles');
+    assert.ok(!/'cs-step'/.test(app));
+  });
+});

@@ -470,6 +470,18 @@ function checkEventsFit(events, hg, ag) {
   return list;
 }
 
+/**
+ * Placar automático (RN-174): grava os lances de um jogo (g1…g6, sf1, sf2 ou final) e o placar passa a ser
+ * exatamente o que os lances dão (gol a favor → próprio lado; gol contra → adversário). Sem lance = 0 x 0.
+ */
+export function setMatchEvents(c, matchId, events = []) {
+  const list = (events || []).map((e) => makeEvent(e));
+  const cr = creditedGoals(list);
+  if (matchId === 'final') return setFinalScore(c, cr.home, cr.away, list);
+  if (matchId === 'sf1' || matchId === 'sf2') return setSemifinalScore(c, matchId, cr.home, cr.away, list);
+  return setGroupScore(c, matchId, cr.home, cr.away, list);
+}
+
 /** Inverte os lados dos lances (quando os lados do jogo são invertidos). */
 const flipEvents = (events) => (events || []).map((e) => ({ ...e, side: otherSide(e.side) }));
 

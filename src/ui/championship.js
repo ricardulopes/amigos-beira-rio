@@ -472,13 +472,22 @@ function rosterPicker(m) {
   </div>`;
 }
 
+/**
+ * RN-174: o placar da janela é calculado pelos lances (sem +/− solto) e os dois lados têm exatamente o mesmo
+ * tamanho (grade de 2 colunas iguais: número em caixa fixa em cima, nome do time embaixo).
+ */
 function scoreModal(c, m) {
-  const step = (side) => `<div class="stepper"><button data-act="cs-step" data-side="${side}" data-d="-1" aria-label="Menos um gol">−</button><b>${m[side]}</b><button data-act="cs-step" data-side="${side}" data-d="1" aria-label="Mais um gol">+</button></div>`;
+  const cr = creditedGoals(m.events);
   const hint = m.id === 'final' ? 'Empate no tempo normal leva aos pênaltis.' : m.id.startsWith('sf') ? 'Empate no tempo normal: avança a equipe de melhor classificação.' : `Vitória ${CHAMP_RULES.points.win} pontos · empate ${CHAMP_RULES.points.draw} · derrota ${CHAMP_RULES.points.loss}.`;
+  const legacy = m.played && (m.storedHg !== cr.home || m.storedAg !== cr.away)
+    ? `<p class="alert warn small">Placar salvo antes: ${m.storedHg} x ${m.storedAg}. Ao salvar, vale o placar dos lances (${cr.home} x ${cr.away}). Lance os gols que faltam.</p>` : '';
   return shell(m.title, `${err(m)}
-    <div class="score-edit"><span class="tn">${esc(teamName(c, m.home))}</span>${step('hg')}</div>
-    <div class="score-edit"><span class="tn">${esc(teamName(c, m.away))}</span>${step('ag')}</div>
-    <p class="muted small">Placar do tempo normal. ${hint}</p>
+    <div class="sb" aria-label="Placar calculado pelos lances">
+      <b class="sb-num" id="sb-home">${cr.home}</b><span class="sb-x" aria-hidden="true">x</span><b class="sb-num" id="sb-away">${cr.away}</b>
+      <span class="sb-team">${teamCell(c, m.home)}</span><span></span><span class="sb-team">${teamCell(c, m.away)}</span>
+    </div>
+    <p class="muted small center">Placar do tempo normal, automático pelos lances abaixo. ${hint}</p>
+    ${legacy}
     ${eventsEditor(c, m)}
     ${m.played ? '<button class="btn danger-ghost wide" data-act="cscore-clear">Apagar placar</button>' : ''}`,
   '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cscore-save">Salvar placar</button>', 'tall');
@@ -486,12 +495,10 @@ function scoreModal(c, m) {
 
 /**
  * Lances do jogo (RN-173): por time, gol (autor + assistência opcional) e gol contra (só o autor, do próprio time).
- * Adicionar um lance que passa do placar aumenta o placar; o placar não desce abaixo dos lances.
+ * O placar é sempre o que os lances dão (RN-174); "Desfazer" tira o último lance lançado.
  */
 function eventsEditor(c, m) {
   const events = m.events || [];
-  const cr = creditedGoals(events);
-  const missing = Math.max(0, m.hg - cr.home) + Math.max(0, m.ag - cr.away);
   const block = (side) => {
     const tid = side === 'home' ? m.home : m.away;
     const items = events.map((e, i) => ({ e, i })).filter(({ e }) => e.side === side).map(({ e, i }) => {
@@ -520,8 +527,7 @@ function eventsEditor(c, m) {
       <div class="row-btns"><button class="btn small" data-act="cev-cancel">Cancelar lance</button><button class="btn small primary" data-act="cev-add">Adicionar lance</button></div>
     </div>`;
   }
-  return `<section class="ev-box"><h3>Lances do jogo</h3>
+  return `<section class="ev-box"><div class="ev-head"><h3>Lances do jogo</h3>${events.length ? '<button class="btn small" data-act="cev-undo" aria-label="Desfazer o último lance">↩ Desfazer</button>' : ''}</div>
     ${block('home')}${block('away')}${form}
-    ${missing ? `<p class="muted small">${missing} gol(s) do placar ainda sem autor lançado (opcional).</p>` : ''}
     <p class="muted small">Os gols lançados aqui alimentam a artilharia; as assistências, a menção honrosa.</p></section>`;
 }

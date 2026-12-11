@@ -200,8 +200,8 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
 - **🏅 Mata-mata**: semifinais 1º x 4º e 2º x 3º (empate: avança o mais bem classificado); o 1º colocado escolhe
   jogar a 1ª ou a 2ª partida. Final com pênaltis (3 cobranças cada e depois alternadas), registrados cobrança a cobrança.
 - **Lances do jogo**: ao tocar num jogo, além do placar, registre por time **⚽ Gol** (autor + assistência opcional) e
-  **🔴 Gol contra** (só o autor, que é do próprio time; o gol conta para o adversário). Um lance que passa do placar
-  aumenta o placar sozinho, e o placar não desce abaixo dos lances. Embaixo de cada time aparece o resuminho: gol em
+  **🔴 Gol contra** (só o autor, que é do próprio time; o gol conta para o adversário).
+  e o **placar é automático** (sem +/−): sai dos lances. **↩ Desfazer** tira o último lance. Embaixo de cada time aparece o resuminho: gol em
   verde "Autor (Assistência)" e gol contra em vermelho "Autor (contra)".
 - **⭐ Prêmios**: goleiro menos vazado (automático pelos placares), **artilharia automática** pelos gols lançados nos
   jogos, **🎖️ menção honrosa ao maior assistente** (automática pelas assistências) e destaque eleito pelos cabeças de

@@ -15,7 +15,7 @@ import {
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
   createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
   setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
-  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick, makeEvent, creditedGoals,
+  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick, makeEvent, setMatchEvents,
 } from '../domain/index.js';
 import { championshipView, currentChampionship } from './championship.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
@@ -559,15 +559,8 @@ const champActions = {
       x = { home: g.home, away: g.away, hg: played ? g.homeGoals : 0, ag: played ? g.awayGoals : 0, played, events: g.events || [], title: `${g.round}ª rodada` };
     }
     x.events = JSON.parse(JSON.stringify(x.events));
-    openModal('champScore', { id: d.id, ...x, evSide: null, error: '' });
-  },
-  'cs-step': (d) => {
-    const m = app.ui.modal;
-    // RN-173: o placar não desce abaixo dos gols já lançados nos lances
-    const cr = creditedGoals(m.events);
-    const min = d.side === 'hg' ? cr.home : cr.away;
-    m[d.side] = Math.max(min, Math.min(99, m[d.side] + Number(d.d)));
-    render();
+    // RN-174: o placar da janela vem dos lances; o salvo antes fica só para o aviso de diferença
+    openModal('champScore', { id: d.id, ...x, storedHg: x.hg, storedAg: x.ag, evSide: null, error: '' });
   },
   // lances do jogo (RN-173): gol com assistência opcional e gol contra
   'cev-new': (d) => {
@@ -582,14 +575,18 @@ const champActions = {
     const m = app.ui.modal;
     try {
       const e = makeEvent({ side: m.evSide, type: m.evType, scorer: m.evScorer, assist: m.evAssist }, app.db.players);
-      m.events = [...(m.events || []), e];
-      const cr = creditedGoals(m.events);
-      m.hg = Math.max(m.hg, cr.home); // lance além do placar aumenta o placar
-      m.ag = Math.max(m.ag, cr.away);
+      m.events = [...(m.events || []), e]; // o placar acompanha os lances (RN-174)
       Object.assign(m, { evSide: null, error: '' });
     } catch (err) {
       m.error = err.message;
     }
+    render();
+  },
+  // desfaz o último lance lançado (toque errado no gol)
+  'cev-undo': () => {
+    const m = app.ui.modal;
+    if (m.events?.length) m.events.pop();
+    m.evSide = null;
     render();
   },
   'cev-del': (d) => {
@@ -598,7 +595,7 @@ const champActions = {
   },
   'cscore-save': () => {
     const m = app.ui.modal;
-    champExec((c) => champScore(c, m.id, m.hg, m.ag, m.events));
+    champExec((c) => setMatchEvents(c, m.id, m.events)); // placar = o que os lances dão (RN-174)
   },
   'cscore-clear': () => {
     const m = app.ui.modal;
