@@ -961,7 +961,7 @@ conferidos: fila sem sinal, conflito entre dois admins e Android real.
   pública, gravação só com PIN). **Incidente:** rodar o arquivo de novo recriou 6 atletas da lista oficial que tinham sido
   renomeados no app (Ari → Ary; Fabio, Jarbas, João Marcos, Johnin e Paulão → "… (Gol)"), criados às 10:45 e sem uso em
   pelada, chamada, caixa ou campeonato. Corrigido no arquivo: a lista oficial agora só entra com o cadastro vazio. Os 6
-  cadastros extras precisam ser apagados pelo dono (SQL de limpeza passado na conversa de 2026-12-11).
+  cadastros extras foram apagados pelo dono no mesmo dia (conferido: 86 atletas, 76 de linha e 10 goleiros "(Gol)").
 - **Atleta híbrido (decisão do dono, 2026-12-11):** quem joga na linha e no gol tem dois cadastros separados (ex.:
   "Wender" de linha e "Wender (Gol)" goleiro), porque o nível muda com a posição. Não é duplicidade; nas buscas do
   campeonato o de linha aparece no elenco e o "(Gol)" na lista de goleiros.
