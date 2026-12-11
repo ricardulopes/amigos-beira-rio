@@ -6,7 +6,7 @@ import { esc } from './dom.js';
 import { header } from './views.js';
 import { cloud } from '../cloud/sync.js';
 import {
-  CHAMP_RULES, CHAMP_QUICK, CHAMP_REGULATION, TIEBREAK_CRITERIA, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
+  CHAMP_RULES, TIEBREAK_CRITERIA, regulationOf, quickOf, regulationCustom, REG_LIMITS, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
   goalkeeperRanking, scorerRanking, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef, teamLineup,
   bracketPlan, bracketWaiting, BRACKET_LABELS, teamParts, matchSummary, creditedGoals, assistRanking, honorableMention, goalsWithoutAuthor,
 } from '../domain/index.js';
@@ -34,8 +34,8 @@ export function championshipView() {
     <main class="page">
       <div class="card empty"><b>Nenhum campeonato cadastrado.</b><p class="small">O campeonato semestral é separado da pelada do dia, do caixa e do cashback.</p>
         ${admin ? '<button class="btn primary" data-act="champ-new">🏆 Criar campeonato</button>' : '<p class="muted small">Um administrador cria o campeonato.</p>'}</div>
-      ${quickCard(true)}
-      ${regulationBlock()}
+      ${quickCard(null, true)}
+      ${regulationBlock(null, false)}
     </main>`;
   }
   const tab = TABS.some(([k]) => k === app.ui.champTab) ? app.ui.champTab : 'tabela';
@@ -66,25 +66,29 @@ function podiumLine(c) {
 // ------------------------------------------------------------------ regulamento
 
 /** Bloco de consulta rápida para a hora do jogo (aberto por padrão no regulamento; recolhível na tabela). */
-function quickCard(open = false) {
+function quickCard(c, open = false) {
   return `<details class="card champ-quick" ${open ? 'open' : ''}>
     <summary><b>⚡ Consulta rápida do jogo</b></summary>
-    <ul class="quick-list">${CHAMP_QUICK.map((q) => `<li><span class="qi" aria-hidden="true">${q.icon}</span><div><b>${esc(q.title)}</b><span>${esc(q.text)}</span></div></li>`).join('')}</ul>
+    <ul class="quick-list">${quickOf(c).map((q) => `<li><span class="qi" aria-hidden="true">${esc(q.icon || '•')}</span><div><b>${esc(q.title)}</b><span>${esc(q.text)}</span></div></li>`).join('')}</ul>
   </details>`;
 }
 
-function regulationBlock() {
+/** Regulamento do campeonato (editado pelo administrador ou o padrão, RN-176) + critérios de desempate calculados pelo app. */
+function regulationBlock(c, admin) {
+  const custom = regulationCustom(c);
   return `<section class="card reg">
     <h3>Regulamento oficial — Campeonato da Pelada Beira Rio</h3>
-    ${CHAMP_REGULATION.map((s) => `<h4>${esc(s.title)}</h4><ul>${s.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}
+    ${custom ? '<p class="muted small">✏️ Texto ajustado pelo administrador para este campeonato.</p>' : ''}
+    ${admin && c ? '<button class="btn small wide" data-act="creg-edit">✏️ Editar regulamento</button>' : ''}
+    ${regulationOf(c).map((s) => `<h4>${esc(s.title)}</h4>${s.items.length ? `<ul>${s.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}`).join('')}
     <h4>Critérios de desempate (fase de grupos)</h4>
     <ol>${TIEBREAK_CRITERIA.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-    <p class="muted small">Pontos vêm primeiro (vitória ${CHAMP_RULES.points.win}, empate ${CHAMP_RULES.points.draw}, derrota ${CHAMP_RULES.points.loss}). Confronto direto só vale entre 2 times (o jogo entre eles); 3 ou mais empatados em tudo vão direto para o sorteio. Sorteio: feito no app ou no campo e registrado aqui.</p>
+    <p class="muted small">Pontos vêm primeiro (vitória ${CHAMP_RULES.points.win}, empate ${CHAMP_RULES.points.draw}, derrota ${CHAMP_RULES.points.loss}). Confronto direto só vale entre 2 times (o jogo entre eles); 3 ou mais empatados em tudo vão direto para o sorteio. Sorteio: feito no app ou no campo e registrado aqui. Estes critérios são os que o app usa no cálculo da tabela.</p>
   </section>`;
 }
 
-function rulesTab() {
-  return `${quickCard(true)}${regulationBlock()}`;
+function rulesTab(c, admin) {
+  return `${quickCard(c, true)}${regulationBlock(c, admin)}`;
 }
 
 // ------------------------------------------------------------------ tabela (fase de grupos)
@@ -156,7 +160,7 @@ function tableTab(c, admin) {
     return `${head}${matchRow(c, { ...m, tag: `${i + 1}º jogo${kind(i)}` }, admin)}`;
   }).join('');
   const canDraw = admin && !c.group.some((m) => Number.isInteger(m.homeGoals));
-  return `${quickCard(false)}
+  return `${quickCard(c, false)}
     <h3 class="section-title">Classificação <small>· ${st.playedCount}/${c.group.length} jogos</small></h3>
     <div class="tbl-wrap"><table class="tbl std">
       <thead><tr><th class="num">#</th><th>Time</th><th class="num">P</th><th class="num">J</th><th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">GP</th><th class="num">GC</th><th class="num">SG</th></tr></thead>
@@ -188,7 +192,7 @@ function knockoutTab(c, admin) {
   const sf = semifinals(c);
   const f = finalMatch(c);
   if (!sf.ready) {
-    return `${quickCard(false)}<div class="alert small">${esc(sf.reason)} As semifinais serão <b>1º x 4º</b> e <b>2º x 3º</b>.</div>
+    return `${quickCard(c, false)}<div class="alert small">${esc(sf.reason)} As semifinais serão <b>1º x 4º</b> e <b>2º x 3º</b>.</div>
       <ul class="list matches"><li class="match"><div class="mtag">Semifinal</div><div class="mline"><span class="h">1º colocado</span><b class="score"><span class="muted">x</span></b><span class="a">4º colocado</span></div></li>
       <li class="match"><div class="mtag">Semifinal</div><div class="mline"><span class="h">2º colocado</span><b class="score"><span class="muted">x</span></b><span class="a">3º colocado</span></div></li>
       <li class="match"><div class="mtag">Final</div><div class="mline"><span class="h">Vencedor 1º x 4º</span><b class="score"><span class="muted">x</span></b><span class="a">Vencedor 2º x 3º</span></div></li></ul>`;
@@ -210,7 +214,7 @@ function knockoutTab(c, admin) {
       : f.needsPenalties ? '' : f.champion ? `<p class="small mnote">🏆 ${esc(teamName(c, f.champion))} campeã no tempo normal.</p>` : '<p class="muted small mnote">Empate no tempo normal: pênaltis (3 cobranças cada, depois alternadas).</p>';
     finalHtml = matchRow(c, { id: 'final', home: f.home, away: f.away, homeGoals: f.homeGoals, awayGoals: f.awayGoals, events: f.events, tag: 'Final' }, admin, note);
   }
-  return `${quickCard(false)}
+  return `${quickCard(c, false)}
     <section class="card"><h3>Ordem das semifinais</h3><p class="small">${choiceText}</p>${choice}</section>
     <h3 class="section-title">Semifinais</h3>
     <ul class="list matches">${semis}</ul>
@@ -336,12 +340,21 @@ export function championshipModal(m) {
   switch (m.type) {
     case 'champNew':
       return shell('Novo campeonato', `${err(m)}<label class="field"><span>Nome do campeonato</span><input id="m-ctitle" data-input="m:title" value="${esc(m.title || '')}" maxlength="60" autocomplete="off"></label>
-        <p class="muted small">Começa com Time 1 a Time 4 (o nome de cada time é escolhido depois, ex.: Acquaforte F.C.) e as 6 partidas da fase de grupos. Os campeonatos anteriores continuam guardados.</p>`,
+        <p class="muted small">Começa com Time 1 a Time 4 (o nome de cada time é escolhido depois, ex.: Acquaforte F.C.) e as 6 partidas da fase de grupos. O regulamento vem do campeonato atual (com os ajustes feitos nele). Os campeonatos anteriores continuam guardados.</p>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="champ-create">Criar</button>');
     case 'champEdit':
       return shell('Campeonato', `${err(m)}<label class="field"><span>Nome do campeonato</span><input id="m-ctitle" data-input="m:title" value="${esc(m.title || '')}" maxlength="60" autocomplete="off"></label>
         <button class="btn danger-ghost wide" data-act="champ-del">🗑 Excluir este campeonato</button>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="champ-rename">Salvar nome</button>');
+    case 'champRules':
+      return shell('Editar regulamento', `${err(m)}
+        <p class="muted small">Vale só para <b>${esc(c.title)}</b> (o próximo campeonato começa com este texto). É só o texto exibido: o cálculo de pontos, desempate, 2ª rodada, semifinais e pênaltis continua o mesmo no app.</p>
+        <label class="field"><span>Regulamento <small>(1ª linha de cada bloco = título · uma regra por linha · linha em branco separa os blocos)</small></span>
+          <textarea id="m-creg" class="roster-text" rows="16" data-input="m:regulation" maxlength="${REG_LIMITS.maxChars}" spellcheck="true">${esc(m.regulation || '')}</textarea></label>
+        <label class="field"><span>Consulta rápida <small>(uma por linha: ícone opcional, "Título: texto")</small></span>
+          <textarea id="m-cquick" class="roster-text" rows="8" data-input="m:quick" maxlength="${REG_LIMITS.maxChars}" spellcheck="true">${esc(m.quick || '')}</textarea></label>
+        ${m.custom ? '<button class="btn danger-ghost wide" data-act="creg-reset">↺ Restaurar o padrão</button>' : ''}`,
+      '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="creg-save">Salvar regulamento</button>', 'tall');
     case 'champTeam':
       return shell(`Editar ${teamParts(c, m.tid).label}`, `${err(m)}
         <div class="field"><span>Time</span><div class="team-num">${esc(teamParts(c, m.tid).label)}</div></div>

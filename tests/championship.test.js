@@ -6,6 +6,7 @@ import {
   GROUP_FIXTURES, setGroupScore, standings, tieKey, setTieDraw, drawTie, clearTieDraw, setLeaderSlot, semifinals, setSemifinalScore,
   finalMatch, setFinalScore, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, penaltyStatus, podium,
   goalkeeperRanking, addGoals, removeScorer, scorerRanking, scorerWarnings, setHighlight, reconcileNames, createRng, RuleError,
+  regulationOf, quickOf, regulationCustom, regulationText, quickText, parseRegulationText, parseQuickText, setRegulation, resetRegulation,
 } from '../src/domain/index.js';
 
 const order = (c) => standings(c).rows.map((r) => r.tid);
@@ -1171,5 +1172,66 @@ suite('Campeonato — jogos: fonte se ajusta para nome e lances caberem em uma l
     assert.ok(/addEventListener\('resize', \(\) => fitMatchTexts\(root\)\)/.test(app), 'ao girar/redimensionar');
     const fit = await read('../src/ui/fit.js');
     assert.ok(/export const MIN_FIT_PX = 8\.5;/.test(fit) && /\.mline \.tnick/.test(fit) && /\.mline \.ev/.test(fit));
+  });
+});
+
+suite('Campeonato — regulamento editável pelo administrador (RN-176)', () => {
+  const base = () => createChampionship({ title: 'Teste', id: 'c1', now: '2027-03-01T10:00:00Z' });
+
+  test('Sem edição, o campeonato usa o texto padrão', () => {
+    const c = base();
+    assert.equal(regulationOf(c), CHAMP_REGULATION);
+    assert.equal(quickOf(c), CHAMP_QUICK);
+    assert.equal(regulationCustom(c), false);
+  });
+
+  test('O texto padrão vai e volta pelo editor sem mudar nada', () => {
+    assert.deepEqual(parseRegulationText(regulationText(CHAMP_REGULATION)), CHAMP_REGULATION.map((s) => ({ title: s.title, items: [...s.items] })));
+    assert.deepEqual(parseQuickText(quickText(CHAMP_QUICK)), CHAMP_QUICK.map((q) => ({ ...q })));
+    const r = setRegulation(base(), { regulation: regulationText(CHAMP_REGULATION), quick: quickText(CHAMP_QUICK) });
+    assert.equal(r.state.regulation, null, 'igual ao padrão: continua seguindo o padrão');
+    assert.equal(r.state.quick, null);
+  });
+
+  test('Alterar uma regra grava só neste campeonato, sem mexer no original', () => {
+    const c = base();
+    const txt = regulationText(CHAMP_REGULATION).replace('2 tempos de 10 minutos cada.', '2 tempos de 12 minutos cada.');
+    const q = quickText(CHAMP_QUICK).replace('2 tempos de 10 min', '2 tempos de 12 min');
+    const r = setRegulation(c, { regulation: txt, quick: q });
+    assert.equal(r.message, 'Regulamento atualizado.');
+    assert.ok(regulationOf(r.state)[1].items.includes('2 tempos de 12 minutos cada.'));
+    assert.ok(quickOf(r.state)[0].text.startsWith('2 tempos de 12 min'));
+    assert.equal(quickOf(r.state)[0].icon, '⏱');
+    assert.equal(regulationCustom(r.state), true);
+    assert.equal(c.regulation, null, 'comando não muta o campeonato recebido');
+    assert.ok(CHAMP_REGULATION[1].items.includes('2 tempos de 10 minutos cada.'), 'texto padrão intacto');
+  });
+
+  test('Formato: linha em branco separa blocos, 1ª linha é o título, marcador "-" é opcional', () => {
+    const s = parseRegulationText('1. Geral\r\n- Regra A\n  •  Regra   B  \n\n\n2. Outra\nRegra C');
+    assert.deepEqual(s, [{ title: '1. Geral', items: ['Regra A', 'Regra B'] }, { title: '2. Outra', items: ['Regra C'] }]);
+    assert.deepEqual(parseQuickText('Pontos: V 3 · E 1\n🟨 Cartões: 2 amarelos = vermelho'),
+      [{ icon: '', title: 'Pontos', text: 'V 3 · E 1' }, { icon: '🟨', title: 'Cartões', text: '2 amarelos = vermelho' }]);
+  });
+
+  test('Texto vazio, linha sem "Título: texto" ou grande demais é recusado', () => {
+    assert.throws(() => setRegulation(base(), { regulation: '  \n ', quick: 'A: b' }), /./);
+    assert.throws(() => setRegulation(base(), { regulation: 'A', quick: '' }), /./);
+    assert.throws(() => parseQuickText('Sem dois pontos'), /./);
+    assert.throws(() => parseQuickText('Título:   '), /./);
+    assert.throws(() => parseRegulationText('x'.repeat(9000)), /./);
+    assert.throws(() => parseRegulationText(`T\n${'y'.repeat(401)}`), /./);
+  });
+
+  test('Restaurar o padrão e herdar no próximo campeonato', () => {
+    const edited = setRegulation(base(), { regulation: 'Regras\nSó uma', quick: 'Tempo: 15 min' }).state;
+    const next = createChampionship({ title: 'Próximo', id: 'c2', from: edited });
+    assert.deepEqual(regulationOf(next), [{ title: 'Regras', items: ['Só uma'] }]);
+    assert.equal(quickOf(next)[0].text, '15 min');
+    assert.ok(next.regulation !== edited.regulation, 'cópia, não o mesmo objeto');
+    const back = resetRegulation(edited);
+    assert.equal(back.state.regulation, null);
+    assert.equal(regulationOf(back.state), CHAMP_REGULATION);
+    assert.equal(createChampionship({ title: 'Sem base', id: 'c3' }).regulation, null);
   });
 });

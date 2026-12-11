@@ -13,7 +13,7 @@ import {
   rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
-  createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
+  createChampionship, renameChampionship, setRegulation, resetRegulation, regulationOf, quickOf, regulationText, quickText, regulationCustom, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
   setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
   createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick, makeEvent, setMatchEvents,
 } from '../domain/index.js';
@@ -448,7 +448,7 @@ const champActions = {
   'champ-create': () => {
     const m = app.ui.modal;
     try {
-      const c = createChampionship({ title: m.title });
+      const c = createChampionship({ title: m.title, from: currentChampionship() });
       app.db.championships = [...(app.db.championships || []), c];
       if (!save()) return;
       app.ui.champId = c.id;
@@ -462,6 +462,13 @@ const champActions = {
   },
   'champ-edit': () => openModal('champEdit', { title: currentChampionship()?.title || '', error: '' }),
   'champ-rename': () => champExec((c) => renameChampionship(c, app.ui.modal.title)),
+  'creg-edit': () => {
+    const c = currentChampionship();
+    if (!c) return;
+    openModal('champRules', { regulation: regulationText(regulationOf(c)), quick: quickText(quickOf(c)), custom: regulationCustom(c), error: '' });
+  },
+  'creg-save': () => champExec((c) => setRegulation(c, { regulation: app.ui.modal.regulation, quick: app.ui.modal.quick })),
+  'creg-reset': () => champConfirm('Restaurar o padrão', 'O regulamento e a consulta rápida deste campeonato voltam ao texto original do app. O que foi ajustado será perdido.', 'Restaurar', (c) => resetRegulation(c)),
   'champ-del': () => {
     const c = currentChampionship();
     openModal('confirm', {

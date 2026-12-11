@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 354 testes)
+## 18. Testes automatizados (cobertura atual: 360 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -945,7 +945,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/caixa.test.js` | Colocação à esquerda do nome, cinza abaixo do corte, linha de corte só na ordem por presença e legenda (RN-158); Botões de pagamento do Caixa do dia só Pix/Cartão/Dinheiro, sem Isento (RN-156); aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
 | `tests/retirada.test.js` | Retirar sem lesão (RN-157): sai da rotação e o próximo sobe, nenhum motivo/"Lesão" no registro, no log, no estado nem no WhatsApp, motivo antigo ignorado, `logText` mostra retiradas antigas sem o motivo (o guardado não muda), atleta volta normal na pelada seguinte; interface com X vermelho (claro e escuro), sem ambulância, janela sem motivo, histórico sem pill de retirada |
 | `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
-| `tests/championship.test.js` | Campeonato (RN-159 a RN-168): regulamento fixo, turno único, pontuação 3/1/0, placar editável/apagável/inválido, comandos sem mutar o estado; ordem dos critérios (saldo antes de gols pró e do confronto direto, gols pró antes do confronto direto, confronto direto só entre 2 equipes e 3 empatadas em tudo direto para o sorteio, sorteio manual e no app com semente, sorteio só com a fase completa, sorteio antigo invalidado); semifinais 1º x 4º e 2º x 3º, vantagem do 1º/2º no empate, vitória do 3º/4º, escolha da 1ª/2ª partida presa ao 1º colocado, placar invalidado quando a classificação muda; final e pênaltis (3 cada, decisão antecipada, alternadas, quem cobra primeiro, desfazer, placar mudado); goleiro menos vazado automático (grupos + mata-mata, sem pênaltis, desempate por jogos); artilharia e destaque manuais; colar as 4 equipes, edição, nomes do cadastro (RN-154); busca no cadastro na janela da equipe (cabeça de chave entre todos, goleiro só goleiros, elenco só linha com adição progressiva, acentos, ordem); cabeça de chave no gol ou na linha sem contar duas vezes, equipes antigas, nomes "(Gol)" no texto colado; ordem livre dos jogos (subir/descer, inverter lados com placar, rodadas renumeradas, classificação igual, ordem guardada); persistência isolada (diferenças/fila/mescla com e sem a tabela na nuvem, banco local e backup antigo, SQL); todo botão da aba com ação e campeonato fora do `exec()`/caixa |
+| `tests/championship.test.js` | Campeonato (RN-159 a RN-168, RN-176): regulamento padrão e editável (texto↔blocos, restaurar, herdar no próximo, limites), turno único, pontuação 3/1/0, placar editável/apagável/inválido, comandos sem mutar o estado; ordem dos critérios (saldo antes de gols pró e do confronto direto, gols pró antes do confronto direto, confronto direto só entre 2 equipes e 3 empatadas em tudo direto para o sorteio, sorteio manual e no app com semente, sorteio só com a fase completa, sorteio antigo invalidado); semifinais 1º x 4º e 2º x 3º, vantagem do 1º/2º no empate, vitória do 3º/4º, escolha da 1ª/2ª partida presa ao 1º colocado, placar invalidado quando a classificação muda; final e pênaltis (3 cada, decisão antecipada, alternadas, quem cobra primeiro, desfazer, placar mudado); goleiro menos vazado automático (grupos + mata-mata, sem pênaltis, desempate por jogos); artilharia e destaque manuais; colar as 4 equipes, edição, nomes do cadastro (RN-154); busca no cadastro na janela da equipe (cabeça de chave entre todos, goleiro só goleiros, elenco só linha com adição progressiva, acentos, ordem); cabeça de chave no gol ou na linha sem contar duas vezes, equipes antigas, nomes "(Gol)" no texto colado; ordem livre dos jogos (subir/descer, inverter lados com placar, rodadas renumeradas, classificação igual, ordem guardada); persistência isolada (diferenças/fila/mescla com e sem a tabela na nuvem, banco local e backup antigo, SQL); todo botão da aba com ação e campeonato fora do `exec()`/caixa |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido
@@ -980,7 +980,7 @@ conferidos: fila sem sinal, conflito entre dois admins e Android real.
 *(Pedido do dono em 2026-12-11.)* Aba própria no menu inferior, **separada e independente** da pelada do dia: não usa
 chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz nela altera esses dados.
 
-- **RN-159 — Regulamento oficial fixo.** O regulamento completo do Campeonato da Pelada Beira Rio fica sempre visível
+- **RN-159 — Regulamento oficial** *(editável pelo administrador desde a RN-176)*. O regulamento completo do Campeonato da Pelada Beira Rio fica sempre visível
   na aba (subaba **Regulamento**), com um bloco **⚡ Consulta rápida do jogo** (aberto no Regulamento; recolhível nas
   subabas Tabela e Mata-mata): 4 equipes; 2 tempos de 10 min sem intervalo (só pausa para hidratação e troca de lado);
   2 amarelos no mesmo jogador = vermelho (expulso da partida, equipe com 1 a menos até o fim, **sem suspensão** para a
@@ -1129,3 +1129,15 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   celular). Quem cabe fica na fonte normal. Exemplo em 360 px: "Tudo Nosso Nada Deles F.C." 9,5 px e
   "Isaías (Jonathan (Cabeção))" 8,5 px, tudo visível. A contenção por lado (deslizar) fica só como reserva para textos que
   nem no mínimo caibam.
+- **RN-176 — Regulamento editável pelo administrador** *(pedido do dono em 2026-12-11; altera a RN-159, que era texto
+  fixo)*. Na subaba **📋 Regulamento**, quem tem o **PIN mestre** toca em **✏️ Editar regulamento** e ajusta o texto do
+  regulamento e da **⚡ Consulta rápida** do campeonato aberto. Formato simples num campo de texto: no regulamento, a
+  1ª linha de cada bloco é o título, uma regra por linha e uma linha em branco separa os blocos; na consulta rápida, uma
+  linha por item, `ícone Título: texto` (ícone opcional). (a) Vale **só para aquele campeonato**; um campeonato novo
+  começa com o texto do campeonato aberto (ajustes incluídos). (b) **↺ Restaurar o padrão** (com confirmação) volta ao
+  texto original do app; texto salvo igual ao padrão passa a seguir o padrão. (c) Texto vazio, linha da consulta sem
+  "Título: texto", mais de 8.000 caracteres ou linha com mais de 400 é recusado com mensagem. (d) **É só o texto exibido:**
+  os cálculos do app (pontos 3/1/0, critérios de desempate, montagem da 2ª rodada, semifinais, pênaltis) continuam pelas
+  regras do motor; o bloco "Critérios de desempate" continua mostrando os que o app usa. Mudar uma regra de cálculo
+  exige alteração no app. Visitante só lê. Guardado em `regulation`/`quick` do campeonato (nulo = padrão), sincronizado
+  pela tabela `campeonatos` como o resto (sem mudança no SQL).

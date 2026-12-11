@@ -67,7 +67,8 @@ export {
 export { reconcileNames, namesReportSummary } from './names.js';
 export {
   CHAMP_RULES, TIEBREAK_CRITERIA, CHAMP_QUICK, CHAMP_REGULATION, GROUP_FIXTURES, defaultChampionshipTitle, createChampionship, validateChampionship,
-  renameChampionship, teamOf, teamName, teamLabel, teamNick, nickFromName, teamParts, teamSeedName, athleteRef, parseNameList, PICK_KINDS, athleteOptions, setTeam, parseTeamsText, applyTeamsText, teamsText,
+  renameChampionship, REG_LIMITS, regulationOf, quickOf, regulationCustom, regulationText, quickText, parseRegulationText, parseQuickText,
+  setRegulation, resetRegulation, teamOf, teamName, teamLabel, teamNick, nickFromName, teamParts, teamSeedName, athleteRef, parseNameList, PICK_KINDS, athleteOptions, setTeam, parseTeamsText, applyTeamsText, teamsText,
   teamLineup, moveGroupMatch, swapGroupSides, setFirstRound, bracketPlan, bracketWaiting, BRACKET_LABELS,
   setGroupScore, standings, tiebreakNotes, tieKey, setTieDraw, drawTie, clearTieDraw,
   setLeaderSlot, semifinals, semifinalNote, setSemifinalScore, penaltyStatus, finalMatch, setFinalScore, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, podium,

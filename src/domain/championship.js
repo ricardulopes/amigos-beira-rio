@@ -128,7 +128,7 @@ export function defaultChampionshipTitle(date = new Date()) {
 const emptyTeam = (id, i) => ({ id, name: `Time ${i + 1}`, nick: '', seed: null, goalkeeper: null, roster: [] });
 const emptyScore = () => ({ home: null, away: null, homeGoals: null, awayGoals: null });
 
-export function createChampionship({ title, id, now } = {}) {
+export function createChampionship({ title, id, now, from } = {}) {
   const at = now || nowIso();
   const t = normalizeName(title) || defaultChampionshipTitle(at);
   if (t.length > 60) throw new RuleError('Nome do campeonato muito longo (máx. 60 caracteres).');
@@ -145,6 +145,9 @@ export function createChampionship({ title, id, now } = {}) {
     knockout: { sf1: emptyScore(), sf2: emptyScore(), final: { ...emptyScore(), penalties: { first: 'home', kicks: [] } } },
     scorers: [],
     highlight: null,
+    // Campeonato novo herda o regulamento editado do anterior (RN-176).
+    regulation: validSections(from?.regulation) ? clone(from.regulation) : null,
+    quick: validQuick(from?.quick) ? clone(from.quick) : null,
   };
 }
 
@@ -176,6 +179,104 @@ export function renameChampionship(c, title) {
   return edit(c, (s) => {
     s.title = t;
     return { message: 'Nome do campeonato atualizado.' };
+  });
+}
+
+// ------------------------------------------------------------------ regulamento editável (RN-176)
+//
+// O texto do regulamento e da consulta rápida pode ser ajustado pelo administrador em cada campeonato. É só texto:
+// os cálculos do app (pontos, desempate, 2ª rodada, semifinais, pênaltis) continuam pelas regras do motor.
+// `c.regulation`/`c.quick` nulos = texto padrão (CHAMP_REGULATION/CHAMP_QUICK).
+
+export const REG_LIMITS = { maxChars: 8000, maxLine: 400, maxSections: 30, maxQuick: 20 };
+
+const cleanLines = (text) => String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
+
+const validSections = (v) => Array.isArray(v) && v.length > 0
+  && v.every((s) => s && typeof s.title === 'string' && Array.isArray(s.items) && s.items.every((i) => typeof i === 'string'));
+const validQuick = (v) => Array.isArray(v) && v.length > 0
+  && v.every((q) => q && typeof q.title === 'string' && typeof q.text === 'string' && typeof (q.icon ?? '') === 'string');
+
+/** Seções do regulamento deste campeonato (editadas ou o texto padrão). */
+export const regulationOf = (c) => (validSections(c?.regulation) ? c.regulation : CHAMP_REGULATION);
+/** Itens da consulta rápida deste campeonato (editados ou o texto padrão). */
+export const quickOf = (c) => (validQuick(c?.quick) ? c.quick : CHAMP_QUICK);
+/** true quando o regulamento ou a consulta rápida foram alterados em relação ao padrão. */
+export const regulationCustom = (c) => validSections(c?.regulation) || validQuick(c?.quick);
+
+/** Texto para edição: 1ª linha de cada bloco = título; uma regra por linha; linha em branco separa os blocos. */
+export const regulationText = (sections) => sections.map((s) => [s.title, ...s.items].join('\n')).join('\n\n');
+/** Texto para edição da consulta rápida: uma linha por item, "ícone Título: texto". */
+export const quickText = (list) => list.map((q) => `${q.icon ? `${q.icon} ` : ''}${q.title}: ${q.text}`).join('\n');
+
+function checkSize(text, what) {
+  if (String(text ?? '').length > REG_LIMITS.maxChars) throw new RuleError(`${what} muito longo (máx. ${REG_LIMITS.maxChars} caracteres).`);
+}
+
+function checkLine(line, what) {
+  if (line.length > REG_LIMITS.maxLine) throw new RuleError(`${what}: linha muito longa (máx. ${REG_LIMITS.maxLine} caracteres): "${line.slice(0, 40)}…"`);
+}
+
+/** Lê o texto do regulamento em blocos { title, items }. Lança RuleError se estiver vazio ou grande demais. */
+export function parseRegulationText(text) {
+  checkSize(text, 'Regulamento');
+  const sections = [];
+  let cur = null;
+  for (const line of cleanLines(text)) {
+    if (!line) {
+      cur = null;
+      continue;
+    }
+    checkLine(line, 'Regulamento');
+    const item = line.replace(/^[-•*]\s*/, '');
+    if (!cur) {
+      cur = { title: item, items: [] };
+      sections.push(cur);
+    } else cur.items.push(item);
+  }
+  if (!sections.length) throw new RuleError('O regulamento não pode ficar vazio. Para voltar ao texto original, use "Restaurar o padrão".');
+  if (sections.length > REG_LIMITS.maxSections) throw new RuleError(`Regulamento com blocos demais (máx. ${REG_LIMITS.maxSections}).`);
+  return sections;
+}
+
+/** Lê a consulta rápida: "⏱ Duração: texto" por linha (o ícone é opcional). */
+export function parseQuickText(text) {
+  checkSize(text, 'Consulta rápida');
+  const list = [];
+  for (const line of cleanLines(text)) {
+    if (!line) continue;
+    checkLine(line, 'Consulta rápida');
+    const i = line.indexOf(':');
+    if (i <= 0 || !line.slice(i + 1).trim()) throw new RuleError(`Consulta rápida: use "Título: texto" em cada linha ("${line.slice(0, 40)}").`);
+    let head = line.slice(0, i).trim();
+    let icon = '';
+    const m = head.match(/^([^\p{L}\p{N}\s]+)\s+(.+)$/u);
+    if (m) [, icon, head] = m;
+    list.push({ icon, title: head, text: line.slice(i + 1).trim() });
+  }
+  if (!list.length) throw new RuleError('A consulta rápida não pode ficar vazia. Para voltar ao texto original, use "Restaurar o padrão".');
+  if (list.length > REG_LIMITS.maxQuick) throw new RuleError(`Consulta rápida com itens demais (máx. ${REG_LIMITS.maxQuick}).`);
+  return list;
+}
+
+/** Grava o regulamento e a consulta rápida editados. Texto igual ao padrão volta a seguir o padrão (null). */
+export function setRegulation(c, { regulation, quick }) {
+  const reg = parseRegulationText(regulation);
+  const q = parseQuickText(quick);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  return edit(c, (s) => {
+    s.regulation = same(reg, parseRegulationText(regulationText(CHAMP_REGULATION))) ? null : reg;
+    s.quick = same(q, parseQuickText(quickText(CHAMP_QUICK))) ? null : q;
+    return { message: 'Regulamento atualizado.' };
+  });
+}
+
+/** Volta o regulamento e a consulta rápida ao texto padrão. */
+export function resetRegulation(c) {
+  return edit(c, (s) => {
+    s.regulation = null;
+    s.quick = null;
+    return { message: 'Regulamento restaurado para o padrão.' };
   });
 }
 

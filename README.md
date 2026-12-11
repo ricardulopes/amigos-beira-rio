@@ -165,8 +165,12 @@ as peladas registradas antes disso fazem parte dele.
 Aba **Campeonato** (🏆 na barra de baixo), **separada da pelada do dia**: não mexe na chamada, no sorteio, no caixa
 nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) altera.
 
-- **📋 Regulamento** fixo, com a **⚡ Consulta rápida do jogo**: 2 tempos de 10 min sem intervalo, 2 amarelos =
+- **📋 Regulamento**, com a **⚡ Consulta rápida do jogo**: 2 tempos de 10 min sem intervalo, 2 amarelos =
   vermelho (equipe com 1 a menos, sem suspensão), 6ª falta no tempo = tiro livre direto, pontos e desempates.
+  O administrador (PIN mestre) toca em **✏️ Editar regulamento** para ajustar o texto: no regulamento, a 1ª linha de
+  cada bloco é o título, uma regra por linha e linha em branco entre os blocos; na consulta rápida, `ícone Título: texto`
+  por linha. Vale para o campeonato aberto (o próximo começa com esse texto); **↺ Restaurar o padrão** volta ao original.
+  É só o texto: pontos, desempates, semifinais e pênaltis continuam calculados pelas regras do app.
 - **👥 Times**: **Time 1 a Time 4** são fixos. Em **✏️ Editar**, o campo **Nome do time** guarda o nome escolhido
   pelo cabeça de chave (ex.: `Acquaforte F.C.` ou `Tudo Nosso Nada Deles FC`, até 60 caracteres, sem parênteses). Na tabela e nos jogos, cada time
   aparece em até 3 linhas: **Time N**, o nome do time e o 👑 cabeça de chave, sem cortes com "…".
