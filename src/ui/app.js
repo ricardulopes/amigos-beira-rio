@@ -481,12 +481,42 @@ const champActions = {
     const isSeed = (p) => t.seed && (p.pid ? p.pid === t.seed.pid : p.name === t.seed.name);
     openModal('champTeam', {
       tid: t.id, name: t.name, seed: t.seed?.name || '', goalkeeper: t.goalkeeper?.name || '',
-      roster: t.roster.filter((p) => !isSeed(p)).map((p) => p.name).join('\n'), error: '',
+      seedOk: !!t.seed?.pid, goalkeeperOk: !!t.goalkeeper?.pid, // já ligados ao cadastro: aparecem como escolhidos
+      rosterList: t.roster.filter((p) => !isSeed(p)).map((p) => p.name), rq: '', error: '',
     });
   },
   'cteam-save': () => {
     const m = app.ui.modal;
-    champExec((c) => setTeam(c, m.tid, m, app.db.players));
+    champExec((c) => setTeam(c, m.tid, { ...m, roster: m.rosterList.join('\n') }, app.db.players));
+  },
+  // seletores da janela de equipe (cabeça de chave, goleiro e elenco)
+  'ctp-pick': (d) => {
+    Object.assign(app.ui.modal, { [d.f]: d.v, [`${d.f}Ok`]: true });
+    render();
+  },
+  'ctp-clear': (d) => {
+    Object.assign(app.ui.modal, { [d.f]: '', [`${d.f}Ok`]: false });
+    render();
+    document.getElementById(d.f === 'seed' ? 'm-tseed' : 'm-tgk')?.focus();
+  },
+  'ctr-add': (d) => {
+    const m = app.ui.modal;
+    if (!m.rosterList.includes(d.v)) m.rosterList.push(d.v);
+    m.rq = '';
+    render();
+    document.getElementById('m-trq')?.focus(); // segue adicionando o próximo
+  },
+  'ctr-free': () => {
+    const m = app.ui.modal;
+    const n = (m.rq || '').trim().replace(/\s+/g, ' ');
+    if (n && !m.rosterList.includes(n)) m.rosterList.push(n);
+    m.rq = '';
+    render();
+    document.getElementById('m-trq')?.focus();
+  },
+  'ctr-del': (d) => {
+    app.ui.modal.rosterList.splice(Number(d.i), 1);
+    render();
   },
   'cteams-paste': () => openModal('champPaste', { text: teamsText(currentChampionship()), error: '' }),
   'cteams-apply': () => champExec((c) => applyTeamsText(c, app.ui.modal.text, app.db.players)),
@@ -1396,6 +1426,11 @@ document.addEventListener('input', (ev) => {
     if (app.ui.modal.draft && field === 'name') app.ui.modal.draft.name = el.value;
     else app.ui.modal[field] = el.value;
     if (field === 'query') render();
+    // Equipe do campeonato: a lista de atletas filtra enquanto digita.
+    if (app.ui.modal.type === 'champTeam' && ['seed', 'goalkeeper', 'rq'].includes(field)) {
+      if (field !== 'rq') app.ui.modal[`${field}Ok`] = false;
+      render();
+    }
     if (field === 'text' && app.ui.modal.plan) {
       app.ui.modal.plan = null; // a prévia deixa de valer quando a lista muda
       render();

@@ -7,7 +7,7 @@ import { header } from './views.js';
 import { cloud } from '../cloud/sync.js';
 import {
   CHAMP_RULES, CHAMP_QUICK, CHAMP_REGULATION, TIEBREAK_CRITERIA, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
-  goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes,
+  goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef,
 } from '../domain/index.js';
 
 /** Campeonato aberto na tela: o escolhido neste aparelho ou o mais recente. */
@@ -284,10 +284,9 @@ export function championshipModal(m) {
     case 'champTeam':
       return shell(`Editar ${teamName(c, m.tid)}`, `${err(m)}
         <label class="field"><span>Nome da equipe</span><input id="m-tname" data-input="m:name" value="${esc(m.name || '')}" maxlength="${CHAMP_RULES.maxNameLength}" autocomplete="off"></label>
-        <label class="field"><span>👑 Cabeça de chave</span><input id="m-tseed" data-input="m:seed" value="${esc(m.seed || '')}" list="dl-atletas" autocomplete="off"></label>
-        <label class="field"><span>🧤 Goleiro titular</span><input id="m-tgk" data-input="m:goalkeeper" value="${esc(m.goalkeeper || '')}" list="dl-atletas" autocomplete="off"></label>
-        <label class="field"><span>Elenco (um por linha ou separado por vírgula)</span><textarea id="m-troster" class="roster-text" rows="7" data-input="m:roster" spellcheck="false">${esc(m.roster || '')}</textarea></label>
-        ${athletesList()}
+        ${singlePicker(m, 'seed', '👑 Cabeça de chave <small>(linha ou goleiro)</small>', 'm-tseed')}
+        ${singlePicker(m, 'goalkeeper', '🧤 Goleiro titular <small>(só goleiros)</small>', 'm-tgk')}
+        ${rosterPicker(m)}
         <p class="muted small">O cabeça de chave entra no topo do elenco automaticamente. O goleiro fica à parte.</p>`,
       '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="cteam-save">Salvar equipe</button>', 'tall');
     case 'champPaste':
@@ -326,6 +325,55 @@ export function championshipModal(m) {
     default:
       return '';
   }
+}
+
+// ------------------------------------------------------------------ seletores de atletas da equipe
+
+/** Atleta do cadastro com exatamente esse nome, só entre os do tipo permitido no campo (ou null). */
+function exactPick(name, kind) {
+  const pool = athleteOptions(app.db.players, '', { kind });
+  const ref = athleteRef(name, pool.map((o) => ({ id: o.pid, name: o.name })));
+  return ref?.pid ? pool.find((o) => o.pid === ref.pid) : null;
+}
+
+const optLabel = (o) => `${o.type === 'gk' ? '🧤 ' : ''}${esc(o.name)}`;
+
+/**
+ * Campo de um atleta só (cabeça de chave: todos; goleiro: só goleiros). A lista abaixo filtra enquanto digita; tocar
+ * num nome escolhe. Nome fora do cadastro também é aceito (fica "avulso").
+ */
+function singlePicker(m, field, label, id) {
+  const kind = PICK_KINDS[field];
+  const value = m[field] || '';
+  // "Escolhido" só quando tocado na lista (ou já salvo assim): digitar "Ari" não trava antes de chegar a "Ariel".
+  const chosen = m[`${field}Ok`] && value ? exactPick(value, kind) : null;
+  const opts = chosen ? [] : athleteOptions(app.db.players, value, { kind });
+  const none = kind === 'gk' ? 'Nenhum goleiro encontrado' : 'Nenhum atleta encontrado';
+  return `<div class="field pick"><span>${label}</span>
+    ${chosen
+    ? `<div class="pick-chosen"><b>✓ ${optLabel(chosen)}</b><button class="btn small" data-act="ctp-clear" data-f="${field}">Trocar</button></div>`
+    : `<input id="${id}" class="search" type="search" data-input="m:${field}" value="${esc(value)}" placeholder="Digite para buscar" autocomplete="off" autocapitalize="words" spellcheck="false">
+      <div class="chips wrap pick-box sm">${opts.map((o) => `<button class="chip" data-act="ctp-pick" data-f="${field}" data-v="${esc(o.name)}">${optLabel(o)}</button>`).join('') || `<span class="muted small">${none}.</span>`}</div>
+      ${value ? `<p class="muted small">Toque num nome da lista. Se não tocar, "${esc(value)}" fica como avulso (fora do cadastro).</p>` : ''}`}
+  </div>`;
+}
+
+/** Elenco: busca entre os atletas de LINHA e vai adicionando; os já adicionados aparecem para conferir e tirar. */
+function rosterPicker(m) {
+  const list = m.rosterList || [];
+  const q = m.rq || '';
+  const opts = athleteOptions(app.db.players, q, { kind: 'line', exclude: [...list, m.seed, m.goalkeeper] });
+  const free = q.trim() && !exactPick(q, 'line') && !list.some((n) => n.toLowerCase() === q.trim().toLowerCase());
+  const added = list.map((n, i) => {
+    const avulso = !exactPick(n, 'all');
+    return `<li><span class="pn">${esc(n)}${avulso ? ' <span class="pill">avulso</span>' : ''}</span><button class="btn small danger-ghost" data-act="ctr-del" data-i="${i}" aria-label="Tirar ${esc(n)} do elenco">✕</button></li>`;
+  }).join('');
+  return `<div class="field pick"><span>Elenco — atletas de linha (${list.length})</span>
+    ${list.length ? `<ul class="pick-list">${added}</ul>` : '<p class="muted small">Nenhum atleta no elenco ainda.</p>'}
+    <input id="m-trq" class="search" type="search" data-input="m:rq" value="${esc(q)}" placeholder="Buscar atleta de linha para adicionar" autocomplete="off" autocapitalize="words" spellcheck="false">
+    <div class="chips wrap pick-box sm">${opts.map((o) => `<button class="chip" data-act="ctr-add" data-v="${esc(o.name)}">＋ ${esc(o.name)}</button>`).join('') || '<span class="muted small">Nenhum atleta de linha encontrado.</span>'}</div>
+    ${free ? `<button class="btn small wide" data-act="ctr-free">➕ Adicionar "${esc(q.trim())}" como avulso</button>` : ''}
+  </div>`;
 }
 
 function scoreModal(c, m) {

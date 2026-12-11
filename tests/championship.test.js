@@ -542,3 +542,70 @@ suite('Campeonato — tela ligada às ações (nenhum botão sem funcionamento)'
     assert.ok(!/\bexec\(|settings\.finance|updateFinance|setupState\(/.test(body), 'campeonato isolado da pelada e do caixa');
   });
 });
+
+suite('Campeonato — escolher atletas do cadastro na equipe (busca ao digitar)', () => {
+  const PL = [
+    { id: 'l1', name: 'Renato', type: 'line' }, { id: 'l2', name: 'Ricardo', type: 'line' }, { id: 'l3', name: 'André', type: 'line' },
+    { id: 'l4', name: 'João Marcos', type: 'line' }, { id: 'l5', name: 'Ari', type: 'line' }, { id: 'l6', name: 'Ariel', type: 'line' },
+    { id: 'g1', name: 'Reinaldo', type: 'gk' }, { id: 'g2', name: 'Jarbas', type: 'gk' }, { id: 'g3', name: 'Paulão', type: 'gk' },
+  ];
+  const names = (list) => list.map((o) => o.name);
+
+  test('Cabeça de chave: lista completa (linha e goleiros), reduzida ao digitar', async () => {
+    const d = await import('../src/domain/index.js');
+    assert.equal(d.PICK_KINDS.seed, 'all');
+    assert.equal(d.athleteOptions(PL, '', { kind: 'all' }).length, PL.length, 'sem texto: todos os atletas');
+    // "Re": começa com Re primeiro (Reinaldo, Renato), depois quem tem "re" no meio (André); goleiro incluído
+    assert.deepEqual(names(d.athleteOptions(PL, 'Re', { kind: 'all' })), ['Reinaldo', 'Renato', 'André']);
+    assert.deepEqual(names(d.athleteOptions(PL, 'ren', { kind: 'all' })), ['Renato']);
+    assert.ok(d.athleteOptions(PL, 'jarb', { kind: 'all' }).some((o) => o.type === 'gk'), 'goleiro também pode ser cabeça de chave');
+  });
+
+  test('Busca ignora acentos e maiúsculas e acha em qualquer parte do nome', async () => {
+    const d = await import('../src/domain/index.js');
+    assert.deepEqual(names(d.athleteOptions(PL, 'joao', { kind: 'all' })), ['João Marcos']);
+    assert.deepEqual(names(d.athleteOptions(PL, 'MARC', { kind: 'all' })), ['João Marcos']);
+    assert.deepEqual(names(d.athleteOptions(PL, 'paulao', { kind: 'all' })), ['Paulão']);
+    assert.deepEqual(d.athleteOptions(PL, 'xyz', { kind: 'all' }), []);
+  });
+
+  test('Goleiro titular: só goleiros do cadastro', async () => {
+    const d = await import('../src/domain/index.js');
+    assert.equal(d.PICK_KINDS.goalkeeper, 'gk');
+    assert.deepEqual(names(d.athleteOptions(PL, '', { kind: 'gk' })), ['Jarbas', 'Paulão', 'Reinaldo']);
+    assert.deepEqual(names(d.athleteOptions(PL, 're', { kind: 'gk' })), ['Reinaldo'], 'Renato e André (linha) ficam de fora');
+  });
+
+  test('Elenco: só atletas de linha, sem repetir quem já foi adicionado (nem cabeça de chave/goleiro)', async () => {
+    const d = await import('../src/domain/index.js');
+    assert.equal(d.PICK_KINDS.roster, 'line');
+    assert.ok(d.athleteOptions(PL, '', { kind: 'line' }).every((o) => o.type === 'line'));
+    // adição progressiva: a cada atleta escolhido, ele some das opções
+    let added = [];
+    assert.deepEqual(names(d.athleteOptions(PL, 'ar', { kind: 'line', exclude: added })), ['Ari', 'Ariel', 'João Marcos', 'Ricardo']);
+    added = ['Ari'];
+    assert.deepEqual(names(d.athleteOptions(PL, 'ar', { kind: 'line', exclude: added })), ['Ariel', 'João Marcos', 'Ricardo']);
+    added = ['Ari', 'ariel'];
+    assert.deepEqual(names(d.athleteOptions(PL, 'ar', { kind: 'line', exclude: [...added, 'Ricardo', 'João Marcos'] })), []);
+    // a equipe salva com a lista escolhida fica ligada ao cadastro (compatível com o formato já salvo)
+    const c = d.setTeam(d.createChampionship(), 't1', { name: 'Azul', seed: 'Reinaldo', goalkeeper: 'Jarbas', roster: ['Ari', 'Ariel', 'Fulano'].join('\n') }, PL).state;
+    assert.deepEqual(c.teams[0].roster.map((p) => [p.name, p.pid]), [['Reinaldo', 'g1'], ['Ari', 'l5'], ['Ariel', 'l6'], ['Fulano', null]]);
+    assert.deepEqual(c.teams[0].goalkeeper, { pid: 'g2', name: 'Jarbas' });
+  });
+
+  test('Janela da equipe usa os seletores: todos no cabeça de chave, goleiros no goleiro, linha no elenco', async () => {
+    const read = async (rel) => {
+      const url = new URL(rel, import.meta.url);
+      if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+      return (await import('node:fs/promises')).readFile(url, 'utf8');
+    };
+    const ui = await read('../src/ui/championship.js');
+    const modal = ui.match(/case 'champTeam':([\s\S]*?)case 'champPaste'/)?.[1] || '';
+    assert.ok(/singlePicker\(m, 'seed'/.test(modal) && /singlePicker\(m, 'goalkeeper'/.test(modal) && /rosterPicker\(m\)/.test(modal));
+    assert.ok(!/<textarea/.test(modal), 'elenco não é mais texto livre');
+    assert.ok(/athleteOptions\(app\.db\.players, q, \{ kind: 'line', exclude: \[\.\.\.list, m\.seed, m\.goalkeeper\] \}\)/.test(ui));
+    const app = await read('../src/ui/app.js');
+    assert.ok(/app\.ui\.modal\.type === 'champTeam' && \['seed', 'goalkeeper', 'rq'\]\.includes\(field\)/.test(app), 'filtra enquanto digita');
+    assert.ok(/roster: m\.rosterList\.join\('\\n'\)/.test(app), 'salva a lista escolhida no formato de sempre');
+  });
+});

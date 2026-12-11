@@ -187,6 +187,26 @@ export function athleteRef(name, players = []) {
   return p ? { pid: p.id, name: p.name } : { pid: null, name: n };
 }
 
+/** Quem pode ser escolhido em cada campo da equipe: cabeça de chave = todos; goleiro = só goleiros; elenco = só linha. */
+export const PICK_KINDS = { seed: 'all', goalkeeper: 'gk', roster: 'line' };
+
+/**
+ * Atletas do cadastro para escolher na equipe, filtrados pelo texto digitado (ignora acentos e maiúsculas; acha em
+ * qualquer parte do nome). Quem começa com o texto vem primeiro; depois, ordem alfabética.
+ * @param {'all'|'gk'|'line'} kind  @param {string[]} exclude nomes já escolhidos (não aparecem de novo)
+ * @returns {{pid, name, type}[]}
+ */
+export function athleteOptions(players = [], query = '', { kind = 'all', exclude = [], limit = 0 } = {}) {
+  const q = nameKey(query);
+  const out = new Set(exclude.filter(Boolean).map(nameKey));
+  const list = players
+    .filter((p) => kind === 'all' || (kind === 'gk' ? p.type === 'gk' : p.type === 'line'))
+    .filter((p) => !out.has(nameKey(p.name)) && (!q || nameKey(p.name).includes(q)))
+    .sort((a, b) => (q ? Number(nameKey(b.name).startsWith(q)) - Number(nameKey(a.name).startsWith(q)) : 0) || a.name.localeCompare(b.name, 'pt-BR'))
+    .map((p) => ({ pid: p.id, name: p.name, type: p.type }));
+  return limit ? list.slice(0, limit) : list;
+}
+
 const sameAthlete = (a, b) => !!a && !!b && (a.pid && b.pid ? a.pid === b.pid : nameKey(a.name) === nameKey(b.name));
 
 /** Lista de nomes separados por linha, vírgula ou ponto e vírgula (aceita numeração e marcadores). */

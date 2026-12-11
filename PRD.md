@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 309 testes)
+## 18. Testes automatizados (cobertura atual: 314 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -945,7 +945,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/caixa.test.js` | Colocação à esquerda do nome, cinza abaixo do corte, linha de corte só na ordem por presença e legenda (RN-158); Botões de pagamento do Caixa do dia só Pix/Cartão/Dinheiro, sem Isento (RN-156); aba Cashback (RN-153/RN-155): coluna única Presença `X/Y · Z%` sem colunas Linha/Gol, seletor "Por presença" × "A–Z" (padrão presença, livre para visitante), sem aviso de modo teste, rótulo "Cashback" (e o nome antigo "extrato" ainda abre a aba), tabela com goleiros antes da linha e colunas Linha/Gol/Aportes/Cashback, busca mantida, toque abre o detalhe e "← Tabela" volta. A ordem alfabética e o atleta híbrido (duas seções, sem somar) são testados em `finance.test.js` (`cashbackTable`) |
 | `tests/retirada.test.js` | Retirar sem lesão (RN-157): sai da rotação e o próximo sobe, nenhum motivo/"Lesão" no registro, no log, no estado nem no WhatsApp, motivo antigo ignorado, `logText` mostra retiradas antigas sem o motivo (o guardado não muda), atleta volta normal na pelada seguinte; interface com X vermelho (claro e escuro), sem ambulância, janela sem motivo, histórico sem pill de retirada |
 | `tests/names.test.js` | Nome do atleta em todo o histórico (RN-154): pelada jogada de verdade (jogos, log, retirada, atrasado) renomeada em snapshot, escalações, sorteio, retiradas e textos sem mudar estrelas/escalações/resultados; estatísticas e ranking sem duplicar; financeiro (aportes, acertos, ranking guardado, presenças e cashback preservados); reconciliação retroativa de várias peladas com relatório e segunda execução sem mudanças; texto ambíguo mantido e relatado; nome inteiro; atleta excluído; registro sem ID relatado; ligação com o app (salvar, lista, backup, desfazer, botão com PIN e confirmação) |
-| `tests/championship.test.js` | Campeonato (RN-159 a RN-168): regulamento fixo, turno único, pontuação 3/1/0, placar editável/apagável/inválido, comandos sem mutar o estado; ordem dos critérios (saldo antes de gols pró e do confronto direto, gols pró antes do confronto direto, confronto direto só entre 2 equipes e 3 empatadas em tudo direto para o sorteio, sorteio manual e no app com semente, sorteio só com a fase completa, sorteio antigo invalidado); semifinais 1º x 4º e 2º x 3º, vantagem do 1º/2º no empate, vitória do 3º/4º, escolha da 1ª/2ª partida presa ao 1º colocado, placar invalidado quando a classificação muda; final e pênaltis (3 cada, decisão antecipada, alternadas, quem cobra primeiro, desfazer, placar mudado); goleiro menos vazado automático (grupos + mata-mata, sem pênaltis, desempate por jogos); artilharia e destaque manuais; colar as 4 equipes, edição, nomes do cadastro (RN-154); persistência isolada (diferenças/fila/mescla com e sem a tabela na nuvem, banco local e backup antigo, SQL); todo botão da aba com ação e campeonato fora do `exec()`/caixa |
+| `tests/championship.test.js` | Campeonato (RN-159 a RN-168): regulamento fixo, turno único, pontuação 3/1/0, placar editável/apagável/inválido, comandos sem mutar o estado; ordem dos critérios (saldo antes de gols pró e do confronto direto, gols pró antes do confronto direto, confronto direto só entre 2 equipes e 3 empatadas em tudo direto para o sorteio, sorteio manual e no app com semente, sorteio só com a fase completa, sorteio antigo invalidado); semifinais 1º x 4º e 2º x 3º, vantagem do 1º/2º no empate, vitória do 3º/4º, escolha da 1ª/2ª partida presa ao 1º colocado, placar invalidado quando a classificação muda; final e pênaltis (3 cada, decisão antecipada, alternadas, quem cobra primeiro, desfazer, placar mudado); goleiro menos vazado automático (grupos + mata-mata, sem pênaltis, desempate por jogos); artilharia e destaque manuais; colar as 4 equipes, edição, nomes do cadastro (RN-154); busca no cadastro na janela da equipe (cabeça de chave entre todos, goleiro só goleiros, elenco só linha com adição progressiva, acentos, ordem); persistência isolada (diferenças/fila/mescla com e sem a tabela na nuvem, banco local e backup antigo, SQL); todo botão da aba com ação e campeonato fora do `exec()`/caixa |
 | `tests/isolation.test.js` | Visitante só lê: ações livres do app só de leitura/navegação, todo campo que altera dados exige PIN, nenhuma função do banco liberada sem ser de admin; o banco recusa estrela nova/alterada sem o desbloqueio da senha master e o app pede a senha antes de salvar (RN-149); o domínio não usa DOM/navegador/armazenamento, só importa a si mesmo, e interface/persistência/nuvem só o acessam por `src/domain/index.js`; nenhuma chave secreta do Supabase no app |
 
 **Não coberto por teste automatizado:** a execução do SQL e a conversa real com o Supabase. Conferido
@@ -990,6 +990,16 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   os demais ficam como **avulsos** (só o nome). Avisos (sem bloquear): atleta em duas equipes, cabeça de chave ou
   goleiro não informado, nomes fora do cadastro. Placares, artilharia e destaque continuam ligados às posições
   t1…t4 quando as equipes são editadas.
+  **Janela "Editar equipe" com busca no cadastro** *(pedido do dono em 2026-12-11)*: cada campo puxa os atletas do
+  cadastro da pelada e **filtra enquanto se digita** (ignora acentos e maiúsculas, acha em qualquer parte do nome; quem
+  começa com o texto vem primeiro — `athleteOptions` no domínio). (a) **Cabeça de chave:** todos os atletas, **linha e
+  goleiros** (goleiro com 🧤). (b) **Goleiro titular:** **só goleiros**. Nos dois, tocar num nome o marca como escolhido
+  (✓, com botão "Trocar"); nome digitado sem tocar na lista é aceito como avulso, sem travar. Digitar um nome que é o
+  começo de outro (ex.: "Ari" de "Ariel") não escolhe sozinho. (c) **Elenco:** busca **só entre os atletas de linha**,
+  tocando em "＋ Nome" o atleta entra no elenco e sai das opções (cabeça de chave e goleiro também não aparecem); a busca
+  limpa e continua pronta para o próximo. Os já adicionados ficam listados, com "avulso" quando fora do cadastro e ✕
+  para tirar. "➕ Adicionar … como avulso" aceita nome fora do cadastro. O formato salvo da equipe não mudou (equipes já
+  salvas abrem com os mesmos nomes; os ligados ao cadastro já aparecem como escolhidos).
 - **RN-161 — Fase de grupos.** Turno único: 6 partidas em 3 rodadas (1x4, 2x3 · 1x3, 4x2 · 1x2, 3x4). Vitória = 3,
   empate = 1, derrota = 0. O administrador lança, corrige e apaga placares (inteiros de 0 a 99; apagar pede confirmação)
   e a classificação (P, J, V, E, D, GP, GC, SG) é recalculada na hora.

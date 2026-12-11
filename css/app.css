@@ -688,3 +688,15 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .tbl td.act .btn { min-height: 40px; min-width: 40px; padding: 0 8px; margin-left: 4px; }
 ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .roster-text.short { min-height: 84px; font: inherit; }
+/* seletores de atletas da equipe do campeonato */
+.field.pick > span small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.pick-box.sm { max-height: 150px; margin-top: 6px; padding: 2px; }
+.pick-box .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 6px 6px 6px 12px;
+  border: 1.5px solid var(--brand); border-radius: 12px; background: var(--surface-2); }
+.pick-chosen b { min-width: 0; overflow-wrap: anywhere; color: var(--brand-fg); }
+.pick-list { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pick-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line); min-height: 46px; }
+.pick-list li:last-child { border-bottom: 0; }
+.pick-list .pn { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.pick-list .btn { min-width: 44px; min-height: 40px; }
