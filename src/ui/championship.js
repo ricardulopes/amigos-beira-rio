@@ -120,8 +120,14 @@ function tableTab(c, admin) {
       <button class="btn small" data-act="cswap" data-id="${esc(m.id)}" aria-label="Inverter os lados">⇄ Lados</button></div>`;
   // RN-170: jogos 3 a 6 dependem da 1ª rodada (perdedores x perdedores, vencedores x vencedores, depois o que sobra).
   const waiting = bracketWaiting(c);
-  const dynamic = waiting || !!bracketPlan(c);
-  const kind = (i) => (dynamic ? ['', '', ' · perdedores', ' · vencedores', '', ''][i] : '');
+  const plan = bracketPlan(c);
+  // Rótulo só quando o confronto daquela posição é mesmo o da regra (ordem mudada à mão não ganha rótulo errado).
+  const fits = (i) => {
+    const p = plan?.pairs[i - 2];
+    const m = c.group[i];
+    return !!p && ((m.home === p[0] && m.away === p[1]) || (m.home === p[1] && m.away === p[0]));
+  };
+  const kind = (i) => ((waiting || fits(i)) ? ['', '', ' · perdedores', ' · vencedores', '', ''][i] : '');
   const rounds = c.group.map((m, i) => {
     const head = i % 2 === 0 ? `<li class="mround">${i / 2 + 1}ª rodada</li>` : '';
     if (reorder) {

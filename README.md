@@ -183,8 +183,16 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
   ```
 - O **cabeça de chave joga pela equipe**: se for goleiro, ele é o goleiro titular; se for de linha, entra no topo da
   linha (contado uma vez só).
-- **⚽ Tabela**: em **↕ Organizar a ordem dos jogos**, mude a ordem com ↑ ↓ (ex.: a ordem sorteada) e troque os lados
-  com ⇄. Depois, toque numa partida para lançar o placar. Classificação automática (vitória 3, empate 1, derrota 0)
+- **⚽ Tabela — dinâmica do sorteio** (todo campeonato novo):
+  1. **🎲 Definir a 1ª rodada (ordem do sorteio)**: toque nas equipes na ordem sorteada — esquerda e direita do 1º jogo,
+     depois do 2º (só antes do primeiro placar).
+  2. Lance os placares dos 2 jogos da 1ª rodada. O app monta sozinho o **3º jogo (perdedores x perdedores)** e o
+     **4º (vencedores x vencedores)**; o 5º e o 6º são os confrontos que sobram. **No empate, o time da esquerda conta
+     como perdedor** só para montar esses jogos (pontos e gols continuam os do placar). Até lá, os jogos 3 a 6 aparecem
+     como "Perdedor do 1º jogo x Perdedor do 2º jogo" etc.
+  3. Precisa mudar algo? **↕ Organizar a ordem dos jogos** permite subir/descer (↑ ↓) e trocar os lados (⇄) à mão.
+
+  Toque numa partida para lançar o placar. Classificação automática (vitória 3, empate 1, derrota 0)
   com desempate por vitórias → saldo → gols pró → confronto direto → sorteio (feito no app ou registrado do campo).
 - **🏅 Mata-mata**: semifinais 1º x 4º e 2º x 3º (empate: avança o mais bem classificado); o 1º colocado escolhe
   jogar a 1ª ou a 2ª partida. Final com pênaltis (3 cobranças cada e depois alternadas), registrados cobrança a cobrança.
