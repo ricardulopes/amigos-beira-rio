@@ -243,11 +243,36 @@ function duplicateWarnings(teams) {
   return warn;
 }
 
-/** Monta a equipe: o cabeça de chave entra no elenco (no topo) se não estiver; o goleiro fica à parte. */
-function buildTeam(id, { name, seed, goalkeeper, roster }) {
-  let list = (roster || []).filter((p) => !sameAthlete(p, goalkeeper));
-  if (seed) list = [seed, ...list.filter((p) => !sameAthlete(p, seed))];
-  return { id, name, seed: seed || null, goalkeeper: goalkeeper || null, roster: list };
+/** O atleta é goleiro no cadastro (ligado pelo ID)? Avulso conta como linha. */
+const isGoalkeeper = (ref, players = []) => !!ref?.pid && players.some((p) => p.id === ref.pid && p.type === 'gk');
+
+/**
+ * Monta a equipe. O cabeça de chave também joga (RN-160): se for goleiro no cadastro, ele É o goleiro titular; se for
+ * de linha (ou avulso), entra no topo da linha do elenco. Nunca aparece duas vezes. `notes` recebe avisos.
+ */
+function buildTeam(id, { name, seed, goalkeeper, roster }, players = [], notes = []) {
+  const seedGk = isGoalkeeper(seed, players);
+  if (seedGk && goalkeeper && !sameAthlete(goalkeeper, seed)) {
+    notes.push(`${name}: ${seed.name} é cabeça de chave e goleiro, então fica no gol; ${goalkeeper.name} saiu do gol.`);
+  }
+  const gk = seedGk ? seed : goalkeeper || null;
+  let list = (roster || []).filter((p) => !sameAthlete(p, gk) && !sameAthlete(p, seed));
+  if (seed && !seedGk) list = [seed, ...list];
+  return { id, name, seed: seed || null, goalkeeper: gk, roster: list };
+}
+
+/**
+ * Como a equipe joga: cabeça de chave na linha ou no gol, atletas de linha e total (sem contar ninguém duas vezes).
+ * Corrige equipes salvas antes desta regra (cabeça de chave goleiro guardado na linha).
+ * @returns {{ seedRole: 'line'|'gk'|null, goalkeeper, line: object[], total: number }}
+ */
+export function teamLineup(team, players = []) {
+  const seed = team.seed || null;
+  const seedGk = !!seed && (sameAthlete(seed, team.goalkeeper) || isGoalkeeper(seed, players));
+  const goalkeeper = seedGk ? seed : team.goalkeeper || null;
+  let line = (team.roster || []).filter((p) => !sameAthlete(p, goalkeeper) && !sameAthlete(p, seed));
+  if (seed && !seedGk) line = [seed, ...line];
+  return { seedRole: seed ? (seedGk ? 'gk' : 'line') : null, goalkeeper, line, total: line.length + (goalkeeper ? 1 : 0) };
 }
 
 /**
@@ -259,13 +284,14 @@ export function setTeam(c, tid, data, players = []) {
   const name = checkTeamName(c, tid, data.name);
   return edit(c, (s) => {
     const i = s.teams.findIndex((t) => t.id === tid);
+    const notes = [];
     s.teams[i] = buildTeam(tid, {
       name,
       seed: athleteRef(data.seed, players),
       goalkeeper: athleteRef(data.goalkeeper, players),
       roster: parseNameList(data.roster, players),
-    });
-    const warnings = duplicateWarnings(s.teams);
+    }, players, notes);
+    const warnings = [...notes, ...duplicateWarnings(s.teams)];
     return { message: `${name} atualizada.`, warnings };
   });
 }
@@ -303,7 +329,10 @@ export function parseTeamsText(text, players = []) {
         if (SEED_MARK.test(p)) {
           cur.seed = p.replace(SEED_MARK, '');
           cur.rest.push(cur.seed);
-        } else if (GK_MARK.test(p)) cur.goalkeeper = p.replace(GK_MARK, '');
+        } else if (GK_MARK.test(p)) {
+          // "Jarbas (Gol)" pode ser o NOME do cadastro (atleta híbrido): aí fica inteiro; senão, "(gol)" é só a marca.
+          cur.goalkeeper = athleteRef(p, players)?.pid ? p : p.replace(GK_MARK, '');
+        }
         else if (p) cur.rest.push(p);
       }
     }
@@ -311,6 +340,7 @@ export function parseTeamsText(text, players = []) {
   if (blocks.length !== CHAMP_RULES.teams) {
     throw new RuleError(`Encontrei ${blocks.length} equipe(s); cole as ${CHAMP_RULES.teams} equipes, separadas por uma linha em branco.`);
   }
+  const notes = [];
   const teams = blocks.map((b, i) => {
     const name = normalizeName(b.title.includes(':') && TEAM_RE.test(b.title) ? b.title.replace(TEAM_RE, '') : b.title) || `Equipe ${i + 1}`;
     return buildTeam(TEAM_IDS[i], {
@@ -318,12 +348,12 @@ export function parseTeamsText(text, players = []) {
       seed: athleteRef(b.seed, players),
       goalkeeper: athleteRef(b.goalkeeper, players),
       roster: parseNameList(b.rest.join('\n'), players),
-    });
+    }, players, notes);
   });
   const keys = teams.map((t) => nameKey(t.name));
   if (new Set(keys).size !== keys.length) throw new RuleError('Há equipes com o mesmo nome.');
   for (const t of teams) if (t.name.length > CHAMP_RULES.maxNameLength) throw new RuleError(`Nome da equipe "${t.name}" muito longo.`);
-  const warnings = [...duplicateWarnings(teams)];
+  const warnings = [...notes, ...duplicateWarnings(teams)];
   for (const t of teams) {
     if (!t.seed) warnings.push(`${t.name}: cabeça de chave não informado.`);
     if (!t.goalkeeper) warnings.push(`${t.name}: goleiro titular não informado.`);
@@ -376,6 +406,43 @@ export function setGroupScore(c, matchId, homeGoals, awayGoals) {
     m.awayGoals = ag;
     const who = `${teamName(s, m.home)} x ${teamName(s, m.away)}`;
     return { message: hg === null ? `Placar apagado: ${who}.` : `Placar lançado: ${teamName(s, m.home)} ${hg} x ${ag} ${teamName(s, m.away)}.` };
+  });
+}
+
+// ------------------------------------------------------------------ ordem dos jogos (RN-169)
+
+/** Renumera as rodadas pela posição na ordem de jogo: jogos 1–2 = 1ª rodada, 3–4 = 2ª, 5–6 = 3ª. */
+function renumberRounds(s) {
+  s.group.forEach((m, i) => {
+    m.round = Math.floor(i / 2) + 1;
+  });
+}
+
+/**
+ * Sobe (delta −1) ou desce (+1) um jogo da fase de grupos na ordem de jogo. Os confrontos continuam os 6 do turno
+ * único; só muda a ordem em que são jogados (pode ser qualquer uma, inclusive a escolhida por sorteio).
+ */
+export function moveGroupMatch(c, matchId, delta) {
+  const i = c.group.findIndex((m) => m.id === matchId);
+  if (i < 0) throw new RuleError('Partida não encontrada.');
+  const j = i + Number(delta);
+  if (!Number.isInteger(j) || j < 0 || j >= c.group.length) throw new RuleError(j < 0 ? 'Este já é o 1º jogo.' : 'Este já é o último jogo.');
+  return edit(c, (s) => {
+    [s.group[i], s.group[j]] = [s.group[j], s.group[i]];
+    renumberRounds(s);
+    const m = s.group[j];
+    return { message: `${teamName(s, m.home)} x ${teamName(s, m.away)} agora é o ${j + 1}º jogo.` };
+  });
+}
+
+/** Inverte os lados (esquerda ↔ direita) de um jogo; o placar já lançado acompanha as equipes (classificação igual). */
+export function swapGroupSides(c, matchId) {
+  if (!c.group.some((m) => m.id === matchId)) throw new RuleError('Partida não encontrada.');
+  return edit(c, (s) => {
+    const m = s.group.find((x) => x.id === matchId);
+    [m.home, m.away] = [m.away, m.home];
+    [m.homeGoals, m.awayGoals] = [m.awayGoals, m.homeGoals];
+    return { message: `Lados invertidos: ${teamName(s, m.home)} x ${teamName(s, m.away)}.` };
   });
 }
 

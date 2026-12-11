@@ -589,8 +589,9 @@ suite('Campeonato — escolher atletas do cadastro na equipe (busca ao digitar)'
     assert.deepEqual(names(d.athleteOptions(PL, 'ar', { kind: 'line', exclude: [...added, 'Ricardo', 'João Marcos'] })), []);
     // a equipe salva com a lista escolhida fica ligada ao cadastro (compatível com o formato já salvo)
     const c = d.setTeam(d.createChampionship(), 't1', { name: 'Azul', seed: 'Reinaldo', goalkeeper: 'Jarbas', roster: ['Ari', 'Ariel', 'Fulano'].join('\n') }, PL).state;
-    assert.deepEqual(c.teams[0].roster.map((p) => [p.name, p.pid]), [['Reinaldo', 'g1'], ['Ari', 'l5'], ['Ariel', 'l6'], ['Fulano', null]]);
-    assert.deepEqual(c.teams[0].goalkeeper, { pid: 'g2', name: 'Jarbas' });
+    // Reinaldo é goleiro: como cabeça de chave, vai para o gol (RN-160) e o Jarbas sai do gol
+    assert.deepEqual(c.teams[0].roster.map((p) => [p.name, p.pid]), [['Ari', 'l5'], ['Ariel', 'l6'], ['Fulano', null]]);
+    assert.deepEqual(c.teams[0].goalkeeper, { pid: 'g1', name: 'Reinaldo' });
   });
 
   test('Janela da equipe usa os seletores: todos no cabeça de chave, goleiros no goleiro, linha no elenco', async () => {
@@ -617,5 +618,106 @@ suite('schema.sql reexecutável sem recriar atletas', () => {
     const block = sql.match(/do \$\$\s*begin\s*if exists \(select 1 from public\.players\) then\s*return;\s*end if;\s*insert into public\.players \(name, stars, type, positions\) values[\s\S]*?on conflict \(name\) do nothing;\s*end \$\$;/);
     assert.ok(block, 'inserção da lista oficial protegida por "cadastro vazio"');
     assert.equal([...sql.matchAll(/insert into public\.players/g)].length, 1, 'nenhuma outra inserção de atletas no arquivo');
+  });
+});
+
+suite('Campeonato — cabeça de chave joga na linha ou no gol (RN-160)', () => {
+  const PL = [
+    { id: 'l1', name: 'Renato', type: 'line' }, { id: 'l2', name: 'João', type: 'line' }, { id: 'l3', name: 'Marcelo', type: 'line' },
+    { id: 'g1', name: 'João Marcos (Gol)', type: 'gk' }, { id: 'g2', name: 'Jarbas (Gol)', type: 'gk' },
+  ];
+
+  test('Cabeça de chave de linha entra no topo da linha, uma vez só; total = linha + goleiro', async () => {
+    const d = await import('../src/domain/index.js');
+    const c = d.setTeam(d.createChampionship(), 't1', { name: 'Azul', seed: 'Renato', goalkeeper: 'João Marcos (Gol)', roster: 'João\nRenato\nMarcelo' }, PL).state;
+    const t = c.teams[0];
+    assert.deepEqual(t.roster.map((p) => p.name), ['Renato', 'João', 'Marcelo'], 'sem repetir o Renato');
+    assert.equal(t.goalkeeper.name, 'João Marcos (Gol)');
+    const lu = d.teamLineup(t, PL);
+    assert.deepEqual([lu.seedRole, lu.line.length, lu.total], ['line', 3, 4]);
+  });
+
+  test('Cabeça de chave goleiro vira o goleiro titular e não entra na linha', async () => {
+    const d = await import('../src/domain/index.js');
+    const res = d.setTeam(d.createChampionship(), 't1', { name: 'Azul', seed: 'Jarbas (Gol)', goalkeeper: '', roster: 'João\nMarcelo' }, PL);
+    const t = res.state.teams[0];
+    assert.deepEqual(t.goalkeeper, { pid: 'g2', name: 'Jarbas (Gol)' });
+    assert.deepEqual(t.roster.map((p) => p.name), ['João', 'Marcelo']);
+    const lu = d.teamLineup(t, PL);
+    assert.deepEqual([lu.seedRole, lu.line.length, lu.total], ['gk', 2, 3], 'conta o cabeça de chave uma vez, no gol');
+    assert.ok(!res.warnings.some((w) => /saiu do gol/.test(w)));
+  });
+
+  test('Cabeça de chave goleiro com outro goleiro informado: ele fica no gol e o app avisa', async () => {
+    const d = await import('../src/domain/index.js');
+    const res = d.setTeam(d.createChampionship(), 't1', { name: 'Azul', seed: 'Jarbas (Gol)', goalkeeper: 'João Marcos (Gol)', roster: 'João' }, PL);
+    assert.equal(res.state.teams[0].goalkeeper.name, 'Jarbas (Gol)');
+    assert.ok(res.warnings.some((w) => /Jarbas \(Gol\) é cabeça de chave e goleiro.*João Marcos \(Gol\) saiu do gol/.test(w)));
+  });
+
+  test('Colar as equipes: cabeça de chave goleiro também vai para o gol', async () => {
+    const d = await import('../src/domain/index.js');
+    const text = 'A\nCabeça: Jarbas (Gol)\nJoão\n\nB\nCabeça: Renato\nGoleiro: João Marcos (Gol)\nMarcelo\n\nC\nx\n\nD\ny';
+    const { teams } = d.parseTeamsText(text, PL);
+    assert.deepEqual([teams[0].goalkeeper.name, teams[0].roster.map((p) => p.name)], ['Jarbas (Gol)', ['João']]);
+    assert.deepEqual(teams[1].roster.map((p) => p.name), ['Renato', 'Marcelo']);
+  });
+
+  test('Equipe salva antes da regra (goleiro cabeça de chave guardado na linha) é mostrada certa', async () => {
+    const d = await import('../src/domain/index.js');
+    const old = { id: 't1', name: 'Azul', seed: { pid: 'g2', name: 'Jarbas (Gol)' }, goalkeeper: null, roster: [{ pid: 'g2', name: 'Jarbas (Gol)' }, { pid: 'l2', name: 'João' }] };
+    const lu = d.teamLineup(old, PL);
+    assert.deepEqual([lu.seedRole, lu.goalkeeper.name, lu.line.map((p) => p.name), lu.total], ['gk', 'Jarbas (Gol)', ['João'], 2]);
+  });
+});
+
+suite('Campeonato — ordem livre dos jogos (RN-169)', () => {
+  test('Sobe/desce jogos em qualquer ordem; rodadas renumeradas; classificação não muda', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = d.setGroupScore(d.createChampionship(), 'g6', 2, 1).state;
+    const before = JSON.stringify(d.standings(c).rows);
+    c = d.moveGroupMatch(c, 'g6', -1).state;
+    for (let i = 0; i < 4; i++) c = d.moveGroupMatch(c, 'g6', -1).state;
+    assert.deepEqual(c.group.map((m) => m.id), ['g6', 'g1', 'g2', 'g3', 'g4', 'g5']);
+    assert.deepEqual(c.group.map((m) => m.round), [1, 1, 2, 2, 3, 3]);
+    assert.equal(JSON.stringify(d.standings(c).rows), before);
+    assert.throws(() => d.moveGroupMatch(c, 'g6', -1), /1º jogo/);
+    assert.throws(() => d.moveGroupMatch(c, 'g5', 1), /último jogo/);
+    c = d.moveGroupMatch(c, 'g1', 1).state;
+    assert.deepEqual(c.group.map((m) => m.id).slice(0, 3), ['g6', 'g2', 'g1']);
+  });
+
+  test('Inverter os lados troca esquerda e direita e o placar acompanha as equipes', async () => {
+    const d = await import('../src/domain/index.js');
+    let c = d.setGroupScore(d.createChampionship(), 'g1', 3, 1).state; // t1 3 x 1 t4
+    const before = JSON.stringify(d.standings(c).rows);
+    c = d.swapGroupSides(c, 'g1').state;
+    const m = c.group.find((x) => x.id === 'g1');
+    assert.deepEqual([m.home, m.away, m.homeGoals, m.awayGoals], ['t4', 't1', 1, 3]);
+    assert.equal(JSON.stringify(d.standings(c).rows), before);
+    assert.equal(d.goalkeeperRanking(c).find((r) => r.tid === 't1').conceded, 1);
+  });
+
+  test('A ordem escolhida fica guardada (banco local e nuvem enxergam a mudança)', async () => {
+    const d = await import('../src/domain/index.js');
+    const { createStore, SCHEMA } = await import('../src/storage/storage.js');
+    const { diffDb } = await import('../src/cloud/diff.js');
+    const c0 = d.createChampionship({ id: 'ord' });
+    const c1 = d.swapGroupSides(d.moveGroupMatch(d.moveGroupMatch(c0, 'g3', -1).state, 'g3', -1).state, 'g3').state;
+    const store = createStore(null);
+    store.save({ schema: SCHEMA, players: [], sessions: [], settings: {}, activeSessionId: null, championships: [c1] });
+    const back = store.load().championships[0];
+    assert.deepEqual(back.group.map((m) => [m.id, m.home, m.away]).slice(0, 2), [['g3', 't3', 't1'], ['g1', 't1', 't4']]);
+    assert.deepEqual(diffDb({ championships: [c0] }, { championships: [c1] }).champs, ['ord']);
+  });
+});
+
+suite('Campeonato — nomes com "(Gol)" no texto colado', () => {
+  test('"Jarbas (Gol)" do cadastro fica inteiro; "(gol)" em nome fora do cadastro é só a marca de goleiro', async () => {
+    const d = await import('../src/domain/index.js');
+    const PL = [{ id: 'g2', name: 'Jarbas (Gol)', type: 'gk' }, { id: 'l1', name: 'Renato', type: 'line' }];
+    const { teams } = d.parseTeamsText('A\nCabeça: Renato\nJarbas (Gol)\n\nB\nFulano (gol)\n\nC\nx\n\nD\ny', PL);
+    assert.deepEqual(teams[0].goalkeeper, { pid: 'g2', name: 'Jarbas (Gol)' });
+    assert.deepEqual(teams[1].goalkeeper, { pid: null, name: 'Fulano' });
   });
 });

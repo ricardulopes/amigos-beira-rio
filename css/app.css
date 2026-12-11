@@ -700,3 +700,9 @@ ol.lots { margin: 10px 0; padding-left: 22px; font-weight: 700; }
 .pick-list li:last-child { border-bottom: 0; }
 .pick-list .pn { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .pick-list .btn { min-width: 44px; min-height: 40px; }
+/* ordem livre dos jogos e cabeça de chave no elenco */
+.mctl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.mctl > span { margin-right: auto; }
+.mctl .btn { min-height: 40px; min-width: 44px; padding: 0 10px; }
+.team-c h3 small { font-size: 13px; font-weight: 600; }
+.pick-list li.seed { background: color-mix(in srgb, var(--abr-yellow) 14%, var(--surface)); }

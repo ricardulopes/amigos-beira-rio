@@ -15,7 +15,7 @@ import {
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
   createChampionship, renameChampionship, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
   setTieDraw, drawTie, clearTieDraw, setLeaderSlot, setPenaltyFirst, addPenaltyKick, undoPenaltyKick, addGoals, setHighlight, teamName,
-  createRng, defaultChampionshipTitle,
+  createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides,
 } from '../domain/index.js';
 import { championshipView, currentChampionship } from './championship.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
@@ -487,8 +487,18 @@ const champActions = {
   },
   'cteam-save': () => {
     const m = app.ui.modal;
-    champExec((c) => setTeam(c, m.tid, { ...m, roster: m.rosterList.join('\n') }, app.db.players));
+    // RN-160: cabeça de chave goleiro é o próprio goleiro titular (a janela já mostra assim).
+    const ref = athleteRef(m.seed, app.db.players);
+    const seedGk = !!ref?.pid && app.db.players.some((p) => p.id === ref.pid && p.type === 'gk');
+    champExec((c) => setTeam(c, m.tid, { ...m, goalkeeper: seedGk ? m.seed : m.goalkeeper, roster: m.rosterList.join('\n') }, app.db.players));
   },
+  // ordem livre dos jogos da fase de grupos (RN-169)
+  creorder: () => {
+    app.ui.champReorder = !app.ui.champReorder;
+    render();
+  },
+  cmove: (d) => champExec((c) => moveGroupMatch(c, d.id, Number(d.d))),
+  cswap: (d) => champExec((c) => swapGroupSides(c, d.id)),
   // seletores da janela de equipe (cabeça de chave, goleiro e elenco)
   'ctp-pick': (d) => {
     Object.assign(app.ui.modal, { [d.f]: d.v, [`${d.f}Ok`]: true });

@@ -181,7 +181,10 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
   Time Amarelo
   …
   ```
-- **⚽ Tabela**: toque numa partida para lançar o placar. Classificação automática (vitória 3, empate 1, derrota 0)
+- O **cabeça de chave joga pela equipe**: se for goleiro, ele é o goleiro titular; se for de linha, entra no topo da
+  linha (contado uma vez só).
+- **⚽ Tabela**: em **↕ Organizar a ordem dos jogos**, mude a ordem com ↑ ↓ (ex.: a ordem sorteada) e troque os lados
+  com ⇄. Depois, toque numa partida para lançar o placar. Classificação automática (vitória 3, empate 1, derrota 0)
   com desempate por vitórias → saldo → gols pró → confronto direto → sorteio (feito no app ou registrado do campo).
 - **🏅 Mata-mata**: semifinais 1º x 4º e 2º x 3º (empate: avança o mais bem classificado); o 1º colocado escolhe
   jogar a 1ª ou a 2ª partida. Final com pênaltis (3 cobranças cada e depois alternadas), registrados cobrança a cobrança.

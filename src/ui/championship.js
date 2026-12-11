@@ -7,7 +7,7 @@ import { header } from './views.js';
 import { cloud } from '../cloud/sync.js';
 import {
   CHAMP_RULES, CHAMP_QUICK, CHAMP_REGULATION, TIEBREAK_CRITERIA, standings, tiebreakNotes, tieKey, semifinals, semifinalNote, finalMatch,
-  goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef,
+  goalkeeperRanking, scorerRanking, scorerWarnings, teamName, championshipAthletes, PICK_KINDS, athleteOptions, athleteRef, teamLineup,
 } from '../domain/index.js';
 
 /** Campeonato aberto na tela: o escolhido neste aparelho ou o mais recente. */
@@ -111,7 +111,15 @@ function tableTab(c, admin) {
   const notes = tiebreakNotes(c, st.notes);
   const draws = Object.entries(c.tieBreak || {}).filter(([key]) => st.notes.some((n) => n.criterion === 'sorteio' && tieKey(n.teams) === key));
   const pending = st.complete ? st.pendingDraws : [];
-  const rounds = [1, 2, 3].map((r) => `<li class="mround">${r}ª rodada</li>${c.group.filter((m) => m.round === r).map((m) => matchRow(c, m, admin)).join('')}`).join('');
+  // Ordem de jogo livre (RN-169): no modo "Organizar", cada jogo ganha ↑ ↓ e ⇄ (inverter lados) em vez do toque no placar.
+  const reorder = admin && app.ui.champReorder;
+  const ctl = (m, i) => `<div class="mctl"><span class="muted small">${i + 1}º jogo</span>
+      <button class="btn small" data-act="cmove" data-id="${esc(m.id)}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir o jogo">↑</button>
+      <button class="btn small" data-act="cmove" data-id="${esc(m.id)}" data-d="1" ${i === c.group.length - 1 ? 'disabled' : ''} aria-label="Descer o jogo">↓</button>
+      <button class="btn small" data-act="cswap" data-id="${esc(m.id)}" aria-label="Inverter os lados">⇄ Lados</button></div>`;
+  const rounds = c.group.map((m, i) => `${i % 2 === 0 ? `<li class="mround">${i / 2 + 1}ª rodada</li>` : ''}${reorder
+    ? `<li class="match"><div class="mline"><span class="h">${esc(teamName(c, m.home))}</span><b class="score">${scoreText(m.homeGoals, m.awayGoals)}</b><span class="a">${esc(teamName(c, m.away))}</span></div>${ctl(m, i)}</li>`
+    : matchRow(c, { ...m, tag: `${i + 1}º jogo` }, admin)}`).join('');
   return `${quickCard(false)}
     <h3 class="section-title">Classificação <small>· ${st.playedCount}/${c.group.length} jogos</small></h3>
     <div class="tbl-wrap"><table class="tbl std">
@@ -123,8 +131,11 @@ function tableTab(c, admin) {
     ${draws.map(([key, d]) => `<p class="small">🎲 Sorteio ${d.method === 'app' ? 'feito no app' : 'registrado (feito no campo)'}: ${d.order.map((t, i) => `${i + 1}º ${esc(teamName(c, t))}`).join(', ')}.${admin ? ` <button class="btn small ghost" data-act="clots-clear" data-key="${esc(key)}">Apagar sorteio</button>` : ''}</p>`).join('')}
     ${!st.complete && st.pendingDraws.length ? '<p class="muted small">Equipes ainda empatadas em todos os critérios: se continuar assim ao fim da fase, o desempate é por sorteio.</p>' : ''}
     <h3 class="section-title">Fase de grupos <small>· turno único</small></h3>
+    ${admin ? `<button class="btn small wide" data-act="creorder">${reorder ? '✓ Concluir a ordem dos jogos' : '↕ Organizar a ordem dos jogos'}</button>` : ''}
     <ul class="list matches">${rounds}</ul>
-    ${admin ? '<p class="muted small">Toque numa partida para lançar, corrigir ou apagar o placar.</p>' : ''}`;
+    ${admin ? `<p class="muted small">${reorder
+    ? 'Use ↑ ↓ para mudar a ordem (ex.: a escolhida por sorteio) e ⇄ para trocar quem fica à esquerda. O placar já lançado acompanha as equipes.'
+    : 'Toque numa partida para lançar, corrigir ou apagar o placar.'}</p>` : ''}`;
 }
 
 function drawAlert(c, tids, admin) {
@@ -210,12 +221,15 @@ function person(ref, empty) {
 
 function teamsTab(c, admin) {
   const cards = c.teams.map((t) => {
-    const others = t.roster.filter((p) => !(t.seed && (p.pid ? p.pid === t.seed.pid : p.name === t.seed.name)));
+    // RN-160: o cabeça de chave joga pela equipe — na linha ou no gol, contado uma vez só.
+    const lu = teamLineup(t, app.db.players);
+    const where = lu.seedRole === 'gk' ? ' <span class="pill">no gol</span>' : lu.seedRole === 'line' ? ' <span class="pill">na linha</span>' : '';
+    const crown = (p) => (t.seed && p === lu.line[0] && lu.seedRole === 'line' ? `👑 ${person(p)}` : person(p));
     return `<section class="card team-c">
-      <div class="team-h"><h3>${esc(t.name)}</h3>${admin ? `<button class="btn small" data-act="cteam-edit" data-tid="${esc(t.id)}">✏️ Editar</button>` : ''}</div>
-      <p class="small">👑 Cabeça de chave: <b>${person(t.seed, 'não informado')}</b></p>
-      <p class="small">🧤 Goleiro titular: <b>${person(t.goalkeeper, 'não informado')}</b></p>
-      <p class="small"><b>Elenco (${t.roster.length}):</b> ${others.length ? others.map((p) => person(p)).join(', ') : '<span class="muted">sem outros atletas</span>'}</p>
+      <div class="team-h"><h3>${esc(t.name)} <small class="muted">· ${lu.total} atleta(s)</small></h3>${admin ? `<button class="btn small" data-act="cteam-edit" data-tid="${esc(t.id)}">✏️ Editar</button>` : ''}</div>
+      <p class="small">👑 Cabeça de chave: <b>${person(t.seed, 'não informado')}</b>${where}</p>
+      <p class="small">🧤 Goleiro titular: <b>${lu.seedRole === 'gk' ? `👑 ${person(lu.goalkeeper)}` : person(lu.goalkeeper, 'não informado')}</b></p>
+      <p class="small"><b>Linha (${lu.line.length}):</b> ${lu.line.length ? lu.line.map(crown).join(', ') : '<span class="muted">nenhum atleta de linha</span>'}</p>
     </section>`;
   }).join('');
   return `${admin ? '<button class="btn wide" data-act="cteams-paste">📋 Colar / editar as 4 equipes em texto</button>' : ''}
@@ -342,8 +356,23 @@ const optLabel = (o) => `${o.type === 'gk' ? '🧤 ' : ''}${esc(o.name)}`;
  * Campo de um atleta só (cabeça de chave: todos; goleiro: só goleiros). A lista abaixo filtra enquanto digita; tocar
  * num nome escolhe. Nome fora do cadastro também é aceito (fica "avulso").
  */
+/** O cabeça de chave escolhido joga no gol (goleiro no cadastro) ou na linha (de linha ou avulso)? RN-160. */
+function seedRole(m) {
+  const s = (m.seed || '').trim();
+  if (!s) return null;
+  return exactPick(s, 'gk') ? 'gk' : 'line';
+}
+
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
 function singlePicker(m, field, label, id) {
   const kind = PICK_KINDS[field];
+  if (field === 'goalkeeper' && seedRole(m) === 'gk') {
+    // Cabeça de chave goleiro: ele mesmo é o goleiro titular (muda-se trocando o cabeça de chave).
+    return `<div class="field pick"><span>${label}</span>
+      <div class="pick-chosen"><b>✓ 👑 ${optLabel(exactPick(m.seed, 'gk'))}</b><span class="muted small">cabeça de chave</span></div>
+      <p class="muted small">O cabeça de chave é goleiro: ele joga no gol desta equipe.</p></div>`;
+  }
   const value = m[field] || '';
   // "Escolhido" só quando tocado na lista (ou já salvo assim): digitar "Ari" não trava antes de chegar a "Ariel".
   const chosen = m[`${field}Ok`] && value ? exactPick(value, kind) : null;
@@ -362,14 +391,20 @@ function singlePicker(m, field, label, id) {
 function rosterPicker(m) {
   const list = m.rosterList || [];
   const q = m.rq || '';
+  const role = seedRole(m);
   const opts = athleteOptions(app.db.players, q, { kind: 'line', exclude: [...list, m.seed, m.goalkeeper] });
-  const free = q.trim() && !exactPick(q, 'line') && !list.some((n) => n.toLowerCase() === q.trim().toLowerCase());
+  const free = q.trim() && !exactPick(q, 'line') && !list.some((n) => sameName(n, q)) && !sameName(m.seed, q);
+  // Cabeça de chave de linha: fixo no topo da linha (contado uma vez; sai daqui trocando o cabeça de chave).
+  const seedRow = role === 'line' ? `<li class="seed"><span class="pn">👑 ${esc(m.seed.trim())} <span class="pill">cabeça de chave</span></span></li>` : '';
   const added = list.map((n, i) => {
+    if (role === 'line' && sameName(n, m.seed)) return '';
     const avulso = !exactPick(n, 'all');
     return `<li><span class="pn">${esc(n)}${avulso ? ' <span class="pill">avulso</span>' : ''}</span><button class="btn small danger-ghost" data-act="ctr-del" data-i="${i}" aria-label="Tirar ${esc(n)} do elenco">✕</button></li>`;
   }).join('');
-  return `<div class="field pick"><span>Elenco — atletas de linha (${list.length})</span>
-    ${list.length ? `<ul class="pick-list">${added}</ul>` : '<p class="muted small">Nenhum atleta no elenco ainda.</p>'}
+  const count = list.filter((n) => !(role === 'line' && sameName(n, m.seed))).length + (role === 'line' ? 1 : 0);
+  return `<div class="field pick"><span>Elenco — atletas de linha (${count})</span>
+    ${seedRow || added ? `<ul class="pick-list">${seedRow}${added}</ul>` : '<p class="muted small">Nenhum atleta no elenco ainda.</p>'}
+    ${role === 'gk' ? '<p class="muted small">O cabeça de chave é goleiro: está no gol, não na linha.</p>' : ''}
     <input id="m-trq" class="search" type="search" data-input="m:rq" value="${esc(q)}" placeholder="Buscar atleta de linha para adicionar" autocomplete="off" autocapitalize="words" spellcheck="false">
     <div class="chips wrap pick-box sm">${opts.map((o) => `<button class="chip" data-act="ctr-add" data-v="${esc(o.name)}">＋ ${esc(o.name)}</button>`).join('') || '<span class="muted small">Nenhum atleta de linha encontrado.</span>'}</div>
     ${free ? `<button class="btn small wide" data-act="ctr-free">➕ Adicionar "${esc(q.trim())}" como avulso</button>` : ''}
