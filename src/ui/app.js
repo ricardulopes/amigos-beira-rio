@@ -18,6 +18,7 @@ import {
   createRng, defaultChampionshipTitle, athleteRef, moveGroupMatch, swapGroupSides, setFirstRound, teamNick, makeEvent, setMatchEvents,
 } from '../domain/index.js';
 import { championshipView, currentChampionship } from './championship.js';
+import { fitMatchTexts } from './fit.js';
 import { OFFICIAL_ROSTER } from '../data/lista-oficial.js';
 import { initCloud, login, logout, changePin, unlockStars, changeStarsPin, pullAll, flush, cloud } from '../cloud/sync.js';
 
@@ -38,6 +39,7 @@ function render() {
   if (patchRender(html)) return;
   const innerScroll = [...root.querySelectorAll('[data-keep-scroll]')].map((n) => [n.id, n.scrollTop]);
   root.innerHTML = html;
+  fitMatchTexts(root); // RN-175: nomes e lances dos jogos em uma linha, encolhendo a fonte só o necessário
   for (const [id, top] of innerScroll) { const n = document.getElementById(id); if (n) n.scrollTop = top; }
   app.ui._anchor = null;
   document.body.classList.toggle('modal-open', !!app.ui.modal);
@@ -1585,6 +1587,7 @@ document.addEventListener('keydown', (ev) => {
 });
 
 window.addEventListener('hashchange', onRoute);
+window.addEventListener('resize', () => fitMatchTexts(root)); // girou o celular: reajusta as fontes dos jogos
 window.addEventListener('storage', (e) => {
   if (e.key === 'pelada.db') {
     app.db = store.load();

@@ -203,7 +203,7 @@ nem no cashback. Qualquer pessoa consulta; só o administrador (PIN mestre) alte
   **🔴 Gol contra** (só o autor, que é do próprio time; o gol conta para o adversário).
   O **placar é automático** (sem +/−): sai dos lances. **↩ Desfazer** tira o último lance. Embaixo de cada time aparece o resuminho: gol em
   verde "Autor (Assistência)" e gol contra em vermelho "Autor (contra)". Nos jogos, os dois times ficam alinhados pelo topo e
-  cada nome/lance fica em uma linha; se for mais largo que o lado, deslize o dedo naquele lado para ver o resto.
+  cada nome/lance fica em uma linha; o que for mais largo que o lado diminui um pouco a fonte até caber.
 - **⭐ Prêmios**: goleiro menos vazado (automático pelos placares), **artilharia automática** pelos gols lançados nos
   jogos, **🎖️ menção honrosa ao maior assistente** (automática pelas assistências) e destaque eleito pelos cabeças de
   chave (com votos e observações).

@@ -1132,3 +1132,44 @@ suite('Campeonato — jogos: times alinhados pelo topo e nome/lances em uma linh
     assert.ok(/font-size: 11\.5px/.test(rule(css, '.ev')), 'fonte dos lances mantida');
   });
 });
+
+suite('Campeonato — jogos: fonte se ajusta para nome e lances caberem em uma linha (RN-175)', () => {
+  test('Texto longo encolhe só o necessário (mínimo legível) e cabe na largura do lado; texto curto fica com a fonte normal', async () => {
+    if (typeof document === 'undefined') return; // medição de layout: só no navegador (tests/index.html)
+    const { fitMatchTexts, MIN_FIT_PX } = await import('../src/ui/fit.js');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-9999px;top:0;width:300px;font-family:sans-serif';
+    const side = 'display:block;white-space:nowrap;overflow-x:auto;width:120px;font-weight:700';
+    box.innerHTML = `<div class="mline"><span class="h" style="${side}">
+        <span class="tnum" style="display:block;white-space:nowrap;font-size:15px">Time 2</span>
+        <span class="tnick" style="display:block;white-space:nowrap;font-size:13px">Tudo Nosso Nada Deles F.C.</span>
+        <span class="ev" style="display:block;white-space:nowrap;font-size:11.5px">⚽ Isaías (Jonathan (Cabeção))</span></span></div>`;
+    document.body.appendChild(box);
+    try {
+      fitMatchTexts(box);
+      const [num, nick, ev] = ['.tnum', '.tnick', '.ev'].map((s) => box.querySelector(s));
+      assert.equal(num.style.fontSize, '', '"Time 2" cabe: fonte normal');
+      for (const [el, orig] of [[nick, 13], [ev, 11.5]]) {
+        const px = parseFloat(el.style.fontSize);
+        assert.ok(px >= MIN_FIT_PX && px < orig, `encolheu de ${orig}px para ${px}px (mínimo ${MIN_FIT_PX}px)`);
+        assert.ok(el.scrollWidth <= el.clientWidth + 0.5 || px === MIN_FIT_PX, `${el.textContent} cabe numa linha`);
+        assert.ok(el.getBoundingClientRect().height < px * 2, 'uma linha só');
+      }
+    } finally {
+      box.remove();
+    }
+  });
+
+  test('A tela chama o ajuste depois de cada desenho e ao girar o celular', async () => {
+    const read = async (rel) => {
+      const url = new URL(rel, import.meta.url);
+      if (typeof document !== 'undefined') return (await fetch(url, { cache: 'no-store' })).text();
+      return (await import('node:fs/promises')).readFile(url, 'utf8');
+    };
+    const app = await read('../src/ui/app.js');
+    assert.ok(/root\.innerHTML = html;\n\s*fitMatchTexts\(root\);/.test(app), 'depois de desenhar');
+    assert.ok(/addEventListener\('resize', \(\) => fitMatchTexts\(root\)\)/.test(app), 'ao girar/redimensionar');
+    const fit = await read('../src/ui/fit.js');
+    assert.ok(/export const MIN_FIT_PX = 8\.5;/.test(fit) && /\.mline \.tnick/.test(fit) && /\.mline \.ev/.test(fit));
+  });
+});

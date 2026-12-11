@@ -84,6 +84,7 @@ src/ui/        APRESENTAÇÃO E ORQUESTRAÇÃO
   modals.js      janelas modais (funções que retornam HTML)
   dom.js         esc(), componentes pequenos (estrelas, badges, ícones)
   theme.js       Modo Claro/Escuro manual (RN-151): só no aparelho (`abr.tema`), fora de save() e da nuvem
+  fit.js         ajuste de fonte dos cards de jogo do campeonato (RN-175): encolhe nome/lance até caber numa linha, sem dependências
   championship.js aba Campeonato (tela e janelas `champ*`); ações em `champActions` de app.js via `champExec()` (não usa exec())
   app.js         roteamento por hash, render(), tabela `actions`, eventos, exec()
 tests/         harness próprio + suítes (*.test.js) + runner de navegador e de Node
@@ -178,7 +179,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 352 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 354 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

@@ -663,12 +663,12 @@ button.tile { text-align: left; font: inherit; width: 100%; cursor: pointer; }
 .tbl.std tr.q td { background: color-mix(in srgb, var(--abr-yellow) 16%, var(--surface)); }
 .champ-notes { margin: 4px 0 10px; padding-left: 18px; color: var(--muted); }
 .matches .mround { padding: 6px 12px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); }
-.match { padding: 8px 8px; border-bottom: 1px solid var(--line); min-height: 52px; }
+.match { padding: 8px 6px; border-bottom: 1px solid var(--line); min-height: 52px; }
 .match:last-child { border-bottom: 0; }
 .match.tap { cursor: pointer; }
 .match.tap:active { background: var(--surface-2); }
 .mtag { font-size: 12px; font-weight: 800; color: var(--brand-fg); margin-bottom: 2px; }
-.mline { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: start; min-height: 36px; }
+.mline { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px; align-items: start; min-height: 36px; }
 .mline .h, .mline .a { font-weight: 700; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; line-height: 1.25; min-width: 0; }
 .mline .h::-webkit-scrollbar, .mline .a::-webkit-scrollbar { display: none; }
 .mline .h { text-align: right; }

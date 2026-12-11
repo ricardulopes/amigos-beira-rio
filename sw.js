@@ -1,6 +1,6 @@
 // Service worker: funciona offline (campo de futebol sem sinal).
 // Estratégia: rede primeiro para o app (pega atualizações), cache como reserva.
-const CACHE = 'pelada-v53';
+const CACHE = 'pelada-v54';
 const DOMAIN = [
   'index', 'constants', 'stars', 'players', 'tactics', 'rng', 'draw', 'setup', 'session',
   'tieRules', 'rotation', 'arrivals', 'removals', 'adjustments', 'balance', 'stats', 'share',
@@ -8,7 +8,7 @@ const DOMAIN = [
 ];
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './src/ui/app.js', './src/ui/state.js', './src/ui/views.js', './src/ui/modals.js', './src/ui/dom.js', './src/ui/theme.js', './src/ui/championship.js',
+  './src/ui/app.js', './src/ui/state.js', './src/ui/views.js', './src/ui/modals.js', './src/ui/dom.js', './src/ui/theme.js', './src/ui/championship.js', './src/ui/fit.js',
   './src/storage/storage.js',
   ...DOMAIN.map((m) => `./src/domain/${m}.js`),
   './src/data/lista-oficial.js',

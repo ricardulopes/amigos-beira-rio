@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 352 testes)
+## 18. Testes automatizados (cobertura atual: 354 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -1123,3 +1123,9 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   e sem reduzir a fonte: Time N 15 px, nome 13 px, lances 11,5 px). (c) Como em 360 px cada lado tem ~120 px, o que passar
   da largura fica **contido no próprio lado** (desliza de lado com o dedo, sem barra visível): a tela nunca rola na
   horizontal e nada é trocado por "…". Na tabela de classificação e nos pênaltis os nomes continuam quebrando linha.
+- **RN-175 (ajuste do dono, 2026-12-11) — Fonte se ajusta para caber.** O dono esclareceu que **pode diminuir um pouco a
+  fonte**: nos cards de jogo, cada nome do time, cabeça de chave e lance que não cabe na largura do seu lado **encolhe de
+  meio em meio ponto até caber numa linha** (mínimo 8,5 px; `src/ui/fit.js`, chamado a cada desenho da tela e ao girar o
+  celular). Quem cabe fica na fonte normal. Exemplo em 360 px: "Tudo Nosso Nada Deles F.C." 9,5 px e
+  "Isaías (Jonathan (Cabeção))" 8,5 px, tudo visível. A contenção por lado (deslizar) fica só como reserva para textos que
+  nem no mínimo caibam.
