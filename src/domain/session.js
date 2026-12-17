@@ -189,16 +189,28 @@ export const usesGkQueue = (s) => Array.isArray(s.gkQueue);
  * campo (slot A, slot B) → PRO → RE → … (a primeira equipe sem goleiro recebe o primeiro da espera).
  */
 export function syncGoalkeepers(s) {
-  if (!usesGkQueue(s)) return;
-  const order = [...s.field, ...s.queue];
-  for (const id of order) {
-    const t = s.teams[id];
-    if (t.gks.length > 1) s.gkQueue.push(...t.gks.splice(1));
+  if (!usesGkQueue(s)) return [];
+  const order = [...s.field, ...s.queue].map((id) => s.teams[id]);
+  for (const t of order) if (t.gks.length > 1) s.gkQueue.push(...t.gks.splice(1));
+  for (const t of order) if (!t.gks.length && s.gkQueue.length) t.gks.push(s.gkQueue.shift());
+  // RN-178: esteira de goleiros, como a de linha (RN-76). Time sem goleiro recebe o goleiro do próximo time da fila
+  // que tem (time em campo nunca cede ao adversário); a vaga desce até o último time da fila que tinha goleiro.
+  const moves = [];
+  const firstQueue = s.field.length;
+  for (;;) {
+    const hole = order.findIndex((t) => !t.gks.length);
+    const src = hole < 0 ? -1 : order.findIndex((t, k) => k > hole && k >= firstQueue && t.gks.length);
+    if (src < 0) break;
+    const g = order[src].gks.shift();
+    order[hole].gks.push(g);
+    moves.push({ g, from: order[src].id, to: order[hole].id });
   }
-  for (const id of order) {
-    const t = s.teams[id];
-    if (!t.gks.length && s.gkQueue.length) t.gks.push(s.gkQueue.shift());
-  }
+  return moves;
+}
+
+/** RN-178: textos da esteira de goleiros (`syncGoalkeepers`), para a explicação e o registro. */
+export function goalkeeperShiftTexts(s, moves) {
+  return moves.map(({ g, from, to }) => `Goleiro ${s.snapshot[g].name} saiu do ${label(s, from)} e foi para o gol do ${label(s, to)}.`);
 }
 
 /** Ordem dos goleiros: os das equipes (campo, PRO, RE…) e depois os que aguardam time. */
@@ -352,7 +364,10 @@ export function refreshRoles(s, team) {
 export function transact(state, fn) {
   const s = clone(state);
   const out = fn(s) || {};
-  syncGoalkeepers(s); // goleiros acompanham qualquer mudança de campo (RN-135)
+  // Goleiros acompanham qualquer mudança de campo (RN-135); a esteira (RN-178) é explicada na mensagem.
+  const gkTexts = goalkeeperShiftTexts(s, syncGoalkeepers(s));
+  for (const t of gkTexts) addLog(s, 'move', t);
+  if (gkTexts.length && out.message) out.message = [out.message, ...gkTexts].join(' ');
   syncVests(s); // coletes acompanham qualquer mudança de campo (RN-109 a RN-111)
   validate(s);
   return { state: s, ...out };

@@ -1,5 +1,5 @@
 // Retirada da rotação (sem motivo, RN-157) e reposição automática em cascata (PRD seção 11).
-import { RuleError, transact, nowIso, allTeamsInOrder, refreshRoles, removeTeam, fillField, addLog, usesGkQueue } from './session.js';
+import { RuleError, transact, nowIso, allTeamsInOrder, refreshRoles, removeTeam, fillField, addLog, usesGkQueue, syncGoalkeepers, goalkeeperShiftTexts } from './session.js';
 
 /** Onde o atleta estava quando saiu, para o texto da movimentação. */
 function whereText(info) {
@@ -63,10 +63,14 @@ export function removePlayer(state, pid) {
     addLog(s, 'remove', text, info);
     let moves = [];
     if (fromTeam && wasGk && usesGkQueue(s)) {
-      // RN-137: o próximo da fila de goleiros assume na hora; sem ninguém esperando, o time fica sem goleiro.
+      // RN-137: o próximo da fila de goleiros assume na hora. RN-178: sem ninguém esperando, sobe o goleiro do próximo
+      // time que tem (esteira, como a de linha); só sem goleiro disponível o time fica aguardando goleiro.
       const next = s.gkQueue.shift();
       if (next) fromTeam.gks.push(next);
-      moves = [next ? `Goleiro ${s.snapshot[next].name} (que aguardava time) assumiu o gol do ${fromTeam.label}.` : `Nenhum goleiro aguardando: ${fromTeam.label} fica sem goleiro até chegar um.`];
+      const shift = next ? [] : syncGoalkeepers(s);
+      if (next) moves = [`Goleiro ${s.snapshot[next].name} (que aguardava time) assumiu o gol do ${fromTeam.label}.`];
+      else if (shift.length) moves = [...goalkeeperShiftTexts(s, shift), `O ${s.teams[shift.at(-1).from].label} ficou aguardando goleiro.`];
+      else moves = [`Nenhum goleiro disponível: ${fromTeam.label} fica aguardando goleiro até chegar um.`];
       for (const m of moves) addLog(s, 'move', m);
     } else if (fromTeam) {
       refreshRoles(s, fromTeam);

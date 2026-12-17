@@ -277,6 +277,9 @@ pilha de desfazer.
   dos goleiros"**: toque em cada goleiro à medida que chega (▲ ▼ ajustam, ✕ desmarca); abaixo vem a lista só de
   linha. Se tocar em Sortear sem goleiro marcado, o app pergunta antes. O 1º goleiro vai para o Time 1, o 2º para o Time 2, o 3º para o Time 3… inclusive times da fila; times sem
   goleiro ficam "aguardando goleiro".
+- **Esteira de goleiros (antes e durante o jogo):** se um time fica sem goleiro (retirada, resultado, time desfeito),
+  assume quem aguarda time; se ninguém aguarda, o goleiro do próximo time da fila sobe para o gol dele, e a vaga desce
+  pela fila até o último time que tinha goleiro. "Aguardando goleiro" só quando não há goleiro disponível depois.
 - Ordem interna: escalonamento fixo por estrelas (posições de baixo para cima). Com 5: posição 5 = 1º
   melhor, 4 = pior, 3 = 3º, 2 = 4º, 1 = 2º melhor; mesmo padrão generalizado para 2 a 15 atletas e para a
   equipe incompleta. Os mais fortes nunca ficam vizinhos.

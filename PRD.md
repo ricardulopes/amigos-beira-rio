@@ -168,8 +168,8 @@ RN-70 e RN-78 em toda pelada nova**; peladas criadas antes continuam com o model
   antes*). A explicação do resultado diz para onde foi cada goleiro. Empate segue a regra dos times.
 - **RN-137 — Atrasado, retirada e ajuste.** Goleiro atrasado vai para o **próximo time da sequência sem goleiro**
   (no exemplo, o Time 5); se todos têm goleiro, aguarda no fim da fila de goleiros. Goleiro retirado da rotação
-  é substituído pelo primeiro goleiro que aguarda time; sem ninguém aguardando, o time fica sem goleiro
-  até chegar um (*decisão do dono*). Em 🧤 Goleiros (rascunho e partida), ▲ ▼ trocam goleiros de time e ⤓ manda
+  é substituído pelo primeiro goleiro que aguarda time; sem ninguém aguardando, sobe o goleiro do próximo time da
+  fila que tem (RN-178; *até 2026-12-17 o time ficava sem goleiro até chegar um*). Em 🧤 Goleiros (rascunho e partida), ▲ ▼ trocam goleiros de time e ⤓ manda
   um goleiro para a última posição. Rascunhos criados na primeira versão (goleiro aguardando com time sem
   goleiro) são corrigidos ao iniciar a pelada.
 - Presença e financeiro não mudam (RN-118 a RN-120): todo goleiro da pelada ganha presença para o ranking de
@@ -925,7 +925,7 @@ Proteções da auditoria de ponto cego (pedido do dono em 2026-11-20):
 
 ---
 
-## 18. Testes automatizados (cobertura atual: 365 testes)
+## 18. Testes automatizados (cobertura atual: 372 testes)
 
 Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 
@@ -938,7 +938,7 @@ Executar em `tests/index.html` (navegador) ou `node tests/run-node.mjs`.
 | `tests/cloud.test.js` | Visitante não grava (mudança sem admin é recusada e não entra na fila); banco unificado: diferenças entre versões, fila offline (sem duplicar, versão-base da primeira mudança, exclusões), pelada nova, mescla com a nuvem com e sem pendências, conversão de linhas |
 | `tests/admin.test.js` | Senha master de estrelas (RN-149: admin comum não altera nível, senha master altera, cadastro novo e importações também pedem), formato do PIN mestre, visitante só vê/compartilha/exporta × PIN mestre para qualquer alteração, sem código do jogador, acesso de 12 h; lista oficial embutida; leitura da lista em lote (formatos, "Felipe 2", erros), mesclar, X, jogador novo incompleto, ida e volta, substituir |
 | `tests/vests.test.js` | Coletes Amarelo/Azul: abertura, vitória de cada cor, sequência de vitórias, empate com saída dupla, empate com um só saindo, indicador neutro da PRO, prévia e explicação, WhatsApp, integridade (cores diferentes), migração de peladas antigas |
-| `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137): ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, retirada, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
+| `tests/goalkeepers.test.js` | Goleiros (RN-134 a RN-137, RN-178): esteira automática (antes e durante o jogo, cascata, campo não cede), ordem de chegada, sorteio só de linha, 1º/2º em campo e fila, vitória/empate/saída dupla com 5 times e 3 goleiros, 1 goleiro só, atrasado, retirada, reordenar, integridade, WhatsApp, presença e cashback do goleiro |
 | `tests/finance.test.js` | Financeiro (RN-118 a RN-132): colocação 1º/2º… e corte exato de 4 goleiros e 32 de linha por presença com empate na fronteira resolvido pela ordem alfabética, A–Z e busca preservando colocação (RN-158); linha só registra Pix/Cartão/Dinheiro e isento antigo preservado (RN-156), cashback só com pelada paga (Pix/Cartão/Dinheiro), ranking guardado no encerramento e exclusão bloqueada, reabrir ciclo, períodos anteriores e acerto da festa, atleta excluído com aportes, zerar com rascunho/palavra forte no oficial; dinheiro em centavos, R$ 18 = 15 + 3, presença só em pelada iniciada e com o tipo do snapshot, ciclos manuais (encerrar/iniciar, folga conta no próximo, ciclo encerrado consultável), rankings com Top 32/Top 4 e empate no corte, cashback que só zera quando o admin manda e período anterior no extrato, aportes, festa quitada, extrato, pagamento puro (goleiro isento), resumo do caixa, Pix/QR validados, reset |
 | `tests/call.test.js` | Nova pelada com a chamada zerada (RN-152): fluxo completo chamada → sorteio → jogo → encerrar → nova pelada vazia (linha e goleiros) com histórico intacto, sobra de versão antiga, chamada em andamento preservada, refazer e descartar sorteio, ligação com o app, admin sem sinal não traz os marcados antigos, chamada em branco não apaga a já começada |
 | `tests/theme.test.js` | Modo Claro/Escuro (RN-151): padrão claro, alternância, persistência ao reabrir, armazenamento bloqueado, limpeza dos dados não troca o tema, nada segue o sistema ou o horário, aplicação inicial do `index.html` igual à do app, barra de status igual ao cabeçalho e contraste mínimo das cores |
@@ -1157,3 +1157,14 @@ chamada, sorteio, rodízio, coletes, caixa nem cashback, e nada do que se faz ne
   Consulta rápida e regulamento não mostram nome de time. Verificado em 360 px, claro e escuro, com
   "Tudo Nosso Nada Deles F.C." (vira 8,5 px na tabela, 9,5 px nos jogos, 10 px em frases) e nomes curtos (fonte normal),
   sem rolagem horizontal.
+- **RN-178 — Esteira automática de goleiros** *(pedido do dono em 2026-12-17, com prints: Time 9 em campo "aguardando
+  goleiro" enquanto o Time 14, PRO, tinha o goleiro Wender; altera a parte final da RN-137)*. A mesma dinâmica da
+  esteira de linha (RN-76/RN-77) vale para goleiros, **antes de começar (rascunho) e durante o jogo**: quando um time fica
+  sem goleiro, (1) assume quem aguarda time (`gkQueue`, prioridade da RN-137); (2) sem ninguém aguardando, o goleiro do
+  **próximo time da fila que tem goleiro** vai para o gol dele, e a vaga desce pela fila do mesmo jeito (o RE cede ao PRO, e
+  assim por diante) até o último time que tinha goleiro, que fica **"aguardando goleiro"**. A linha dos times não muda.
+  Time em campo **nunca cede** o goleiro ao adversário em campo. "Aguardando goleiro" só aparece quando não há goleiro
+  disponível depois. A regra é aplicada em toda operação (`syncGoalkeepers` em `transact`): retirada, resultado, atrasado,
+  transferência, time desfeito; uma pelada já gravada no formato anterior é corrigida na próxima operação, e a mensagem
+  e o Registro explicam ("Goleiro X saiu do Time 14 e foi para o gol do Time 9."). *Decisão de implementação: sem uma
+  operação, o app não grava sozinho a correção (visitante não altera nada, RN-116).*

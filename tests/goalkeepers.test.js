@@ -109,13 +109,13 @@ suite('Goleiros — rodízio e atrasado (exemplo do dono: 5 times, 3 goleiros) (
 });
 
 suite('Goleiros — retirada, ajuste manual e integridade (RN-137)', () => {
-  test('Goleiro machucado: quem aguarda time assume; sem ninguém aguardando, o time fica sem goleiro', () => {
+  test('Goleiro machucado: quem aguarda time assume; sem goleiro disponível, o último time fica aguardando goleiro', () => {
     let r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 4 }), 'G1');
     assert.equal(gkOf(r.state, 't1'), 'G4');
     assert.ok(/Goleiro 4 \(que aguardava time\) assumiu o gol do Time 1/.test(r.message), r.message);
     r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 3 }), 'G3', 'early');
     assert.equal(gkOf(r.state, 't3'), null);
-    assert.ok(/fica sem goleiro/.test(r.message));
+    assert.ok(/fica aguardando goleiro/.test(r.message), r.message);
     validate(r.state);
   });
 
@@ -162,5 +162,68 @@ suite('Goleiros — presença e financeiro (RN-118 a RN-120, reforço)', () => {
     assert.ok(recs.every((r) => !r.credited));
     assert.equal(cycleCashback('G1', [s], financeSettings({}), FIRST_CYCLE_ID).total, 0, 'cashback do goleiro só por aportes');
     assert.throws(() => setPayment(mkSession([5, 5], { goalkeepers: 2 }), 'G1', 'cash'), /isento/);
+  });
+});
+
+suite('Goleiros — esteira automática: o goleiro do próximo time sobe (RN-178)', () => {
+  test('Durante o jogo (print do dono): goleiro do time em campo sai e o goleiro do PRO assume; o PRO fica aguardando', () => {
+    const s = mkSession([5, 5, 3], { goalkeepers: 3 }); // Time 3 = PRO incompleto, com Goleiro 3
+    const r = removePlayer(s, 'G2');
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3']), ['G1', 'G3', null]);
+    assert.deepEqual(r.state.gkQueue, []);
+    assert.deepEqual(r.state.field, ['t1', 't2'], 'o campo não muda');
+    assert.equal(r.state.teams.t3.line.length, 3, 'a linha do time de origem não muda');
+    assert.ok(/Goleiro 3 saiu do Time 3 e foi para o gol do Time 2/.test(r.message), r.message);
+    assert.ok(/Time 3 ficou aguardando goleiro/.test(r.message), r.message);
+    assert.ok(r.state.log.some((e) => e.type === 'move' && /Goleiro 3 saiu do Time 3/.test(e.text)), 'gera registro');
+    validate(r.state);
+  });
+
+  test('Antes de começar (rascunho): mesma esteira', () => {
+    const s = mkSession([5, 5, 4], { goalkeepers: 3 });
+    s.status = 'draft';
+    const r = removePlayer(s, 'G1');
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3']), ['G3', 'G2', null]);
+    assert.equal(startSession(r.state).teams.t1.gks[0], 'G3', 'continua ao iniciar');
+  });
+
+  test('Cascata: a vaga desce pela fila até o último time que tinha goleiro; o adversário em campo nunca cede', () => {
+    const s = mkSession([5, 5, 5, 5, 5], { goalkeepers: 4 });
+    const r = removePlayer(s, 'G1');
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3', 't4', 't5']), ['G3', 'G2', 'G4', null, null]);
+    assert.ok(/Time 4 ficou aguardando goleiro/.test(r.message), r.message);
+    validate(r.state);
+  });
+
+  test('Goleiro de time da fila sai: o seguinte da fila cede o dele', () => {
+    const r = removePlayer(mkSession([5, 5, 5, 5], { goalkeepers: 4 }), 'G3');
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3', 't4']), ['G1', 'G2', 'G4', null]);
+  });
+
+  test('Quem aguarda time continua com prioridade (RN-137); sem goleiro na fila, fica aguardando goleiro', () => {
+    let r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 4 }), 'G2');
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3']), ['G1', 'G4', 'G3']);
+    r = removePlayer(mkSession([5, 5, 5], { goalkeepers: 2 }), 'G2');
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3']), ['G1', null, null]);
+    assert.ok(/Nenhum goleiro disponível: Time 2 fica aguardando goleiro/.test(r.message), r.message);
+  });
+
+  test('Pelada já gravada com time em campo sem goleiro e goleiro na fila: a próxima operação corrige e explica', () => {
+    const s = mkSession([5, 5, 3], { goalkeepers: 2 });
+    s.teams.t2.gks = [];
+    s.teams.t3.gks = ['G2'];
+    const r = addLatePlayer(s, lateSnap('X1', { name: 'Atrasado' }));
+    assert.deepEqual(gkMap(r.state, ['t1', 't2', 't3']), ['G1', 'G2', null]);
+    assert.ok(/Goleiro 2 saiu do Time 3 e foi para o gol do Time 2/.test(r.message), r.message);
+  });
+
+  test('Depois do resultado, o time que entra sem goleiro recebe o do próximo da fila', () => {
+    const s = mkSession([5, 5, 5, 5], { goalkeepers: 2 });
+    s.teams.t2.gks = []; // gravado antes da RN-178: Time 2 sem goleiro e Goleiro 2 no Time 4
+    s.teams.t4.gks = ['G2'];
+    const r = registerResult(s, 'A'); // Time 1 vence; Time 3 (sem goleiro) entra; Goleiro 2 sobe do Time 4
+    assert.deepEqual(gkMap(r.state, ['t1', 't3', 't4', 't2']), ['G1', 'G2', null, null]);
+    assert.ok(/Goleiro 2 saiu do Time 4 e foi para o gol do Time 3/.test(r.explanation), r.explanation);
+    validate(r.state);
   });
 });

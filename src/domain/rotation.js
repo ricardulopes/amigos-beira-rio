@@ -1,7 +1,7 @@
 // Rodízio: aplica o resultado decidido em tieRules.js (PRD seções 8 e 9).
 // Atualiza estatísticas e permanência, envia quem sai ao fim da fila (com divisão/recomposição)
 // e coloca em campo os próximos da fila.
-import { RuleError, transact, label, nowIso, teamSnapshot, addLog, refreshRoles, makeTeam, usesGkQueue, syncGoalkeepers, goalkeeperPlaces } from './session.js';
+import { RuleError, transact, label, nowIso, teamSnapshot, addLog, refreshRoles, makeTeam, usesGkQueue, syncGoalkeepers, goalkeeperPlaces, goalkeeperShiftTexts } from './session.js';
 import { analyzeResult, SCENARIOS } from './tieRules.js';
 import { syncVests, vestOf, vestsText } from './vests.js';
 
@@ -98,7 +98,7 @@ export function registerResult(state, result, opts = {}) {
 
     // 3b) goleiros soltos vão para os times sem goleiro, na ordem campo → PRO → RE… (RN-136)
     if (usesGkQueue(s)) {
-      syncGoalkeepers(s);
+      const shifted = syncGoalkeepers(s); // RN-178: esteira, se um time ficou sem goleiro antes de outro com goleiro
       const where = goalkeeperPlaces(s);
       const dest = (g) => (where[g] ? `foi para o ${label(s, where[g])}` : 'aguarda time (todos têm goleiro)');
       const parts = [
@@ -106,6 +106,8 @@ export function registerResult(state, result, opts = {}) {
         ...gkOut.map(({ g, from }) => `${s.snapshot[g].name} (goleiro do ${from}) ${dest(g)}`),
       ];
       if (parts.length) explanation += ` Goleiros: ${parts.join('; ')}.`;
+      const shiftTexts = goalkeeperShiftTexts(s, shifted);
+      if (shiftTexts.length) explanation += ` ${shiftTexts.join(' ')}`;
     }
 
     // 4) coletes: quem fica mantém a cor; quem entra veste a cor de quem saiu (RN-109 a RN-111)
