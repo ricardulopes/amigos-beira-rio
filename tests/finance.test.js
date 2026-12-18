@@ -6,7 +6,7 @@ import {
   FINANCE_RULES, formatMoney, parseMoney, financeSettings, setPixConfig, setPixQr, attendanceRecords, cyclesAvailable,
   cycleRanking, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution,
   resetPreview, resetCycle, validate, cycleList, currentCycle, closeCycle, startCycle, suggestCycleLabel, FIRST_CYCLE_ID, NEXT_CYCLE,
-  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, presenceText, CASHBACK_SORTS, ordinal, resetWord,
+  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, cashbackTotals, presenceText, CASHBACK_SORTS, ordinal, resetWord,
   CALL_PAYMENT_METHODS, PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
 } from '../src/domain/index.js';
 
@@ -579,5 +579,46 @@ suite('Financeiro — pagamento na chamada e fechamento de caixa (RN-139, RN-140
     const recs = attendanceRecords([{ ...s, createdAt: '2026-11-20T20:00:00' }], {});
     assert.equal(recs.filter((x) => x.credited).length, 1);
     assert.equal(cashReport(s).total, fee);
+  });
+});
+
+suite('Financeiro — resumo do total de cashback (RN-179)', () => {
+  test('Sem presença paga nem aporte: tudo zerado', () => {
+    const players = [L('ana', 'Ana'), G('gil', 'Gil (Gol)')];
+    const s = [pel('a', '2026-11-22T09:00:00', [L('ana', 'Ana'), G('gil', 'Gil (Gol)')])]; // linha pendente
+    const t = cashbackTable(players, s, fin());
+    assert.deepEqual(t.totals, { total: 0, line: 0, gk: 0, games: 0, paidGames: 0, contrib: 0, athletes: 0 });
+    assert.deepEqual(cashbackTable([], [], fin()).totals.total, 0, 'sem atletas nem peladas');
+    assert.deepEqual(cashbackTotals(), { total: 0, line: 0, gk: 0, games: 0, paidGames: 0, contrib: 0, athletes: 0 });
+  });
+
+  test('Presenças pagas + aportes: total, subtotais por seção e por origem batem com o grupo', () => {
+    const players = [L('ana', 'Ana'), L('beto', 'Beto'), L('caio', 'Caio'), G('gil', 'Gil (Gol)'), G('hugo', 'Hugo (Gol)')];
+    const s = [
+      pel('a', '2026-11-22T09:00:00', [L('ana', 'Ana'), L('beto', 'Beto'), L('caio', 'Caio'), G('gil', 'Gil (Gol)')], { payments: { ana: 'pix', beto: 'cash' } }),
+      pel('b', '2026-11-29T09:00:00', [L('ana', 'Ana'), L('caio', 'Caio'), G('gil', 'Gil (Gol)'), G('hugo', 'Hugo (Gol)')], { payments: { ana: 'card', caio: 'pix' } }),
+    ];
+    let f = addContribution(fin(), { pid: 'gil', name: 'Gil (Gol)', amount: '30', at: '2026-11-25T10:00:00' }).finance;
+    f = addContribution(f, { pid: 'beto', name: 'Beto', amount: '50', at: '2026-11-26T10:00:00' }).finance;
+    const t = cashbackTable(players, s, f);
+    // Linha: Ana 2 pagas (6) + Beto 1 paga (3) + aporte 50 + Caio 1 paga (3; a outra pendente) = 62. Gol: Gil aporte 30; Hugo 0.
+    assert.deepEqual(t.totals, { total: 9200, line: 6200, gk: 3000, games: 1200, paidGames: 4, contrib: 8000, athletes: 4 });
+    assert.equal(t.totals.line + t.totals.gk, t.totals.total, 'seções somam o total');
+    assert.equal(t.totals.games + t.totals.contrib, t.totals.total, 'origens somam o total');
+    assert.equal(t.totals.total, groupCashback(s, f, cycleList(f)[0].id).total, 'igual ao total do grupo (aba Aportes)');
+    const rows = [...t.goalkeepers, ...t.line];
+    assert.equal(rows.reduce((a, r) => a + r.cashbackCents, 0), t.totals.total, 'igual à soma da coluna Cashback');
+  });
+
+  test('Busca e ordem não mudam o total; marcar pagamento atualiza o total', () => {
+    const players = [L('ana', 'Ana'), L('beto', 'Beto')];
+    const s = [pel('a', '2026-11-22T09:00:00', [L('ana', 'Ana'), L('beto', 'Beto')], { payments: { ana: 'pix' } })];
+    const full = cashbackTable(players, s, fin()).totals;
+    assert.deepEqual(cashbackTable(players, s, fin(), 'beto', 'alpha').totals, full, 'o resumo é de todos, não só da busca');
+    assert.equal(full.total, 300);
+    const paid = [{ ...s[0], payments: { ana: 'pix', beto: 'cash' } }];
+    assert.equal(cashbackTable(players, paid, fin()).totals.total, 600, 'pagamento novo entra no total');
+    const gkOnly = [pel('b', '2026-11-29T09:00:00', [G('gil', 'Gil (Gol)')])];
+    assert.equal(cashbackTable([G('gil', 'Gil (Gol)')], gkOnly, fin()).totals.total, 0, 'presença no gol não gera cashback');
   });
 });

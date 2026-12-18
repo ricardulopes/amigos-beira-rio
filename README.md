@@ -126,7 +126,8 @@ as peladas registradas antes disso fazem parte dele.
   Ao encerrar, o ranking fica **guardado (🔒)**: não muda mais, e as peladas desse ciclo não podem ser excluídas.
   Encerrou por engano? **↩️ Reabrir último ciclo encerrado** (digitar REABRIR); se um ciclo novo já foi iniciado,
   só dá enquanto ele estiver vazio.
-- **Cashback (qualquer pessoa):** tabela geral com **🧤 Goleiros** em cima e **Linha** embaixo (cada atleta uma vez só),
+- **Cashback (qualquer pessoa):** no topo, o **resumo do total de cashback** do período (total geral em R$ e as parcelas Linha, 🧤 Goleiros,
+  Presenças pagas e Aportes, sempre de todos os atletas). Abaixo, tabela geral com **🧤 Goleiros** em cima e **Linha** embaixo (cada atleta uma vez só),
   com a busca por nome. Colunas: **Presença** (presenças / jogos realizados no ciclo e o %, ex.: `3/4 · 75%`),
   **Aportes** e **Cashback** (R$). Ordem padrão **por presença** (quem mais veio primeiro; empate, ordem alfabética); o seletor
   **Por presença | A–Z** troca para ordem alfabética. À esquerda de cada nome aparece a **colocação** (`1º`, `2º`…) por

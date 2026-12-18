@@ -109,3 +109,24 @@ suite('Cashback — colocação e corte do próximo campeonato (RN-158)', () => 
     for (const sel of ['.tbl.cbt td .rk', '.tbl.cbt tr.out td', '.tbl.cbt tr.cut td', '.cb-legend']) assert.ok(css.includes(sel), `estilo ${sel}`);
   });
 });
+
+suite('Cashback — resumo do total (RN-179)', () => {
+  test('Bloco de total acima da busca e da tabela, com subtotais vindos do domínio', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const css = await readSource('../css/app.css');
+    const tv = fnBody(views, 'cashbackTableView');
+    const sv = fnBody(views, 'cashbackSummaryView');
+    assert.ok(sv, 'cashbackSummaryView não encontrada');
+    assert.ok(tv.indexOf('${cashbackSummaryView(tb)}') > 0, 'o resumo é exibido na aba Cashback');
+    assert.ok(tv.indexOf('${cashbackSummaryView(tb)}') < tv.indexOf('data-input="fsearch"'), 'o resumo fica no topo, antes da busca e da tabela');
+    assert.ok(tv.indexOf('${cashbackSummaryView(tb)}') < tv.indexOf('<table class="tbl cbt">'));
+    for (const k of ['s.total', 's.line', 's.gk', 's.games', 's.contrib', 's.paidGames']) assert.ok(sv.includes(k), `usa ${k}`);
+    for (const l of ['Total de cashback', "'Linha'", "'🧤 Goleiros'", 'Presenças pagas', "'Aportes'", 'Presença no gol não gera cashback']) assert.ok(sv.includes(l), `rótulo ${l}`);
+    assert.ok(/const s = tb\.totals;/.test(sv), 'os totais vêm de cashbackTable (domínio)');
+    assert.ok(!/reduce\(|\+=|\.cashbackCents/.test(sv), 'a tela não soma valores');
+    assert.equal((sv.match(/formatMoney\(/g) || []).length, 3, 'valores sempre no formato R$ 0,00');
+    assert.ok(/\.cb-sum-rows dd \{[^}]*text-align: right;[^}]*white-space: nowrap/.test(css), 'valores alinhados à direita, sem quebra');
+    assert.ok(/\.cb-sum-total b \{[^}]*white-space: nowrap/.test(css));
+    assert.ok(!/cb-sum[^{]*\{[^}]*(#[0-9a-f]{3,6}\b(?![^;]*var))/i.test(css.match(/\/\* resumo do total de cashback[\s\S]*?\.cb-legend/)?.[0] || ''), 'só cores do tema (variáveis)');
+  });
+});

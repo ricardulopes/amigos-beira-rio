@@ -493,7 +493,7 @@ export function cashbackTable(players = [], sessions = [], finance = {}, query =
     const row = {
       pid: a.id, name: a.name, removed: a.removed, section, count, total,
       pct: total ? Math.round((count / total) * 100) : 0, presence: presenceText(count, total),
-      contribCents: cash.contribCents, cashbackCents: cash.total,
+      contribCents: cash.contribCents, cashbackCents: cash.total, lineCents: cash.lineCents, paidGames: cash.lineGames,
     };
     (section === 'gk' ? goalkeepers : line).push(row);
   }
@@ -506,11 +506,28 @@ export function cashbackTable(players = [], sessions = [], finance = {}, query =
     return sort === 'alpha' ? shown.slice().sort(byName) : shown;
   };
   const cutTie = (rows, top) => rows.length > top && rows[top].count > 0 && rows[top - 1].count === rows[top].count;
+  const totals = cashbackTotals(goalkeepers, line); // RN-179: sempre de todos, antes da busca
   const gk = ranked(goalkeepers, cut.gk);
   const ln = ranked(line, cut.line);
   return {
     cycle: { ...cycle, total }, sort: sort === 'alpha' ? 'alpha' : 'presence', goalkeepers: gk, line: ln,
+    totals, cashbackSince: cycles.find((c) => c.period === cycle.period)?.label || cycle.label,
     cut, cutTie: { gk: cutTie(goalkeepers, cut.gk), line: cutTie(line, cut.line) },
+  };
+}
+
+/**
+ * RN-179: resumo do total de cashback do período — soma de todos os atletas da tabela (nunca só os da busca).
+ * Por seção: Linha e Goleiros (cada atleta na seção do cadastro). Por origem: presenças pagas na linha
+ * (`paidGames` × R$ 3) e aportes. Presença no gol não gera cashback; o goleiro só soma aportes.
+ */
+export function cashbackTotals(goalkeepers = [], line = []) {
+  const sum = (rows, k) => rows.reduce((t, r) => t + (r[k] || 0), 0);
+  const all = [...goalkeepers, ...line];
+  return {
+    total: sum(all, 'cashbackCents'), line: sum(line, 'cashbackCents'), gk: sum(goalkeepers, 'cashbackCents'),
+    games: sum(all, 'lineCents'), paidGames: sum(all, 'paidGames'), contrib: sum(all, 'contribCents'),
+    athletes: all.filter((r) => r.cashbackCents > 0).length,
   };
 }
 

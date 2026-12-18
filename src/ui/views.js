@@ -627,6 +627,20 @@ function partyLine(pid, c, admin) {
   return `<li><div>Desde ${esc(c.sinceLabel)}: cashback <b>${formatMoney(c.total)}</b> — ${state}</div>${btn}</li>`;
 }
 
+/** RN-179: resumo do total de cashback do período (todos os atletas, nunca só os da busca), acima da tabela. */
+function cashbackSummaryView(tb) {
+  const s = tb.totals;
+  const line = (label, cents, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${formatMoney(cents)}</dd></div>`;
+  return `<section class="card cb-sum" aria-label="Resumo do cashback">
+      <div class="cb-sum-total"><span>Total de cashback</span><b>${formatMoney(s.total)}</b></div>
+      <dl class="cb-sum-rows">
+        ${line('Linha', s.line)}${line('🧤 Goleiros', s.gk)}
+        ${line(`Presenças pagas <small>${s.paidGames} × ${formatMoney(FINANCE_RULES.cashbackPerGame)}</small>`, s.games, 'cb-sep')}${line('Aportes', s.contrib)}
+      </dl>
+      <p class="muted small">Desde ${esc(tb.cashbackSince)} · ${s.athletes} atleta(s) com saldo. Presença no gol não gera cashback.</p>
+    </section>`;
+}
+
 /** RN-153: tabela geral de cashback (goleiros em cima, linha embaixo); toque numa linha abre o detalhe do atleta. */
 function cashbackTableView(f) {
   const sort = app.ui.cbSort === 'alpha' ? 'alpha' : 'presence';
@@ -650,6 +664,7 @@ function cashbackTableView(f) {
       <button class="${sort === 'alpha' ? 'on' : ''}" data-act="cb-sort" data-v="alpha" aria-pressed="${sort === 'alpha'}">A–Z</button>
     </div>`;
   return `<p class="small"><b>${esc(tb.cycle.label)}</b> · ${cyclePeriod(tb.cycle)} · <b>${tb.cycle.total}</b> jogo(s) realizados. Toque num atleta para ver o detalhe.</p>
+    ${cashbackSummaryView(tb)}
     <input id="fsearch" class="search" type="search" placeholder="Pesquisar atleta" value="${esc(app.ui.financeQuery || '')}" data-input="fsearch" autocomplete="off">
     ${seg}
     <p class="cb-legend small"><span class="cut-mark" aria-hidden="true"></span>Corte: top ${tb.cut.gk} goleiros e top ${tb.cut.line} linha por presença. Empate: ordem alfabética; abaixo do corte, em cinza.</p>
