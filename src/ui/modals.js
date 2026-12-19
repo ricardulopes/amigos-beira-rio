@@ -3,7 +3,7 @@ import { app, activeSession } from './state.js';
 import { esc, fmt, stars, roleBadge, positionsBadges, starPicker, posBadge, vestIcon } from './dom.js';
 import {
   ROLE_NAMES, logText, filterPlayers, allTeamsInOrder, queueLabel, simulateTransfer, teamStats, linePositions, PIN_RULES, ADMIN_ACTIONS, rosterPlanSummary,
-  vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord, FIELD_DURATIONS, FINANCE_RULES, peladasFrom, dayKey,
+  vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord, FIELD_DURATIONS, peladasFrom, dayKey,
   usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText, lineInPlay, MAX_LINE_PLAYERS,
 } from '../domain/index.js';
 import { pixBlock } from './views.js';
@@ -489,8 +489,10 @@ function pricesModal(m) {
     <label class="field"><span>Vale a partir de</span><input id="m-from" type="date" data-input="m:from" value="${esc(m.from || '')}"></label>
     ${affected ? `<p class="alert warn small">Data no passado: ${affected} pelada(s) a partir desse dia passam a usar os valores novos no fechamento.</p>` : ''}
     ${money('peladaFee', 'Valor da pelada (linha)')}
+    ${money('cashback', 'Cashback por presença')}
     <div class="price-grid">${FIELD_DURATIONS.map((d) => money(`f${d.minutes}`, `Campo ${d.label}`)).join('')}</div>
-    <p class="muted small">Os dias antes da data de vigência continuam com os valores da época. O cashback segue ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga
-      (o restante do valor da pelada é operacional). Mesma data já cadastrada: a vigência é substituída.</p>`;
+    <p class="muted small">Tudo vale a partir da data escolhida, inclusive o cashback por presença paga (pode ser R$ 0,00; presença no
+      gol não gera cashback). Os dias anteriores mantêm os valores da época. Do valor da pelada, o que passa do cashback é operacional.
+      Mesma data já cadastrada: a vigência é substituída.</p>`;
   return shell('Reajustar valores', body, '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="prices-save">Salvar</button>', 'tall');
 }

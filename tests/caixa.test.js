@@ -124,7 +124,7 @@ suite('Cashback — resumo do total (RN-179)', () => {
     for (const l of ['Total de cashback', "'Linha'", "'🧤 Goleiros'", 'Presenças pagas', "'Aportes'", 'Presença no gol não gera cashback']) assert.ok(sv.includes(l), `rótulo ${l}`);
     assert.ok(/const s = tb\.totals;/.test(sv), 'os totais vêm de cashbackTable (domínio)');
     assert.ok(!/reduce\(|\+=|\.cashbackCents/.test(sv), 'a tela não soma valores');
-    assert.equal((sv.match(/formatMoney\(/g) || []).length, 3, 'valores sempre no formato R$ 0,00');
+    assert.equal((sv.match(/formatMoney\(/g) || []).length, 2, 'valores sempre no formato R$ 0,00 (o cashback por presença varia por data, RN-181)');
     assert.ok(/\.cb-sum-rows dd \{[^}]*text-align: right;[^}]*white-space: nowrap/.test(css), 'valores alinhados à direita, sem quebra');
     assert.ok(/\.cb-sum-total b \{[^}]*white-space: nowrap/.test(css));
     assert.ok(!/cb-sum[^{]*\{[^}]*(#[0-9a-f]{3,6}\b(?![^;]*var))/i.test(css.match(/\/\* resumo do total de cashback[\s\S]*?\.cb-legend/)?.[0] || ''), 'só cores do tema (variáveis)');
@@ -173,5 +173,21 @@ suite('Fechamento de caixa — duração do campo e valores com vigência (RN-18
     assert.ok(/'prices-del': \(d\) => \{[\s\S]*?openModal\('confirm'/.test(app), 'excluir vigência pede confirmação');
     for (const sel of ['.seg.field-dur', '.cash-table.day-res tr.neg td', '.price-rows dd', '.price-grid']) assert.ok(css.includes(sel), `estilo ${sel}`);
     assert.ok(/\.price-grid \{[^}]*minmax\(0, 1fr\)/.test(css), 'grade sem estourar 360 px');
+  });
+});
+
+suite('Reajustar valores — cashback por presença com vigência (RN-181)', () => {
+  test('Campo "Cashback por presença" na janela, enviado ao domínio e sem R$ 3 fixo na interface', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const modals = await readSource('../src/ui/modals.js');
+    const app = await readSource('../src/ui/app.js');
+    const pm = fnBody(modals, 'pricesModal');
+    assert.ok(pm.indexOf("money('peladaFee'") < pm.indexOf("money('cashback', 'Cashback por presença')"), 'campo logo após o valor da pelada');
+    assert.ok(/inclusive o cashback/.test(pm) && /Os dias anteriores mantêm os valores da época/.test(pm), 'texto explica a vigência do cashback');
+    assert.ok(/cashback: brl\(cur\.cashback\)/.test(app), 'abre com o cashback vigente hoje');
+    assert.ok(/setPrices\(financeSettings\(app\.db\.settings\), \{ [^}]*cashback: m\.cashback/.test(app), 'salva o cashback digitado');
+    assert.ok(!/cashbackPerGame/.test(views + modals + app), 'a interface não usa mais o R$ 3 fixo');
+    assert.ok(/formatMoney\(d\.prices\.cashback\)/.test(fnBody(views, 'dayResult')), 'resultado do dia mostra o cashback vigente');
+    assert.ok(/formatMoney\(now\.cashback\)/.test(fnBody(views, 'pricesBlock')), 'Ajustes mostra o cashback vigente hoje');
   });
 });

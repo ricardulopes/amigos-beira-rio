@@ -171,11 +171,13 @@ export function attendanceRecords(sessions = [], finance = {}) {
   for (const s of countedPeladas(sessions)) {
     const date = dateOf(s);
     const cycleId = cycleKey(cycles, date);
+    const perGame = pricesOn(finance, date).cashback; // RN-181: cashback vigente na data da pelada
     for (const p of Object.values(s.snapshot)) {
       const type = p.type === 'gk' ? 'gk' : 'line';
       const payment = paymentOf(s, p.id);
       // RN-120: R$ 3 só na presença de linha quitada (Pix, Cartão ou Dinheiro).
-      out.push({ sid: s.id, title: s.title, date, cycleId, pid: p.id, name: p.name, type, payment, credited: type === 'line' && isPaid(payment) });
+      const credited = type === 'line' && isPaid(payment);
+      out.push({ sid: s.id, title: s.title, date, cycleId, pid: p.id, name: p.name, type, payment, credited, cashbackCents: credited ? perGame : 0 });
     }
   }
   return out;
@@ -347,7 +349,7 @@ export function cycleCashback(pid, sessions, finance, cycleId) {
   const lineGames = lineRecs.filter((r) => r.credited).length; // RN-120: só presenças quitadas
   const uncredited = lineRecs.length - lineGames;
   const gkGames = recs.length - lineRecs.length;
-  const lineCents = lineGames * FINANCE_RULES.cashbackPerGame;
+  const lineCents = lineRecs.reduce((t, r) => t + r.cashbackCents, 0); // RN-181: valor vigente em cada pelada
   const contributions = (finance?.contributions || []).filter((c) => c.pid === pid && ids.has(cycleKey(cycles, c.at)));
   const contribCents = contributions.reduce((t, c) => t + c.cents, 0);
   const total = lineCents + contribCents;
@@ -380,7 +382,7 @@ export function statement(pid, sessions, finance) {
   const entries = [
     ...recs.filter((r) => ids.has(r.cycleId)).map((r) => ({
       date: r.date, kind: 'game', type: r.type, title: r.title, payment: r.payment, credited: r.credited,
-      cents: r.credited ? FINANCE_RULES.cashbackPerGame : 0,
+      cents: r.cashbackCents,
     })),
     ...cash.contributions.map((c) => ({ date: c.at, kind: 'contribution', title: c.note || 'Aporte livre', cents: c.cents, id: c.id })),
   ].sort((a, b) => b.date.localeCompare(a.date));
@@ -405,8 +407,7 @@ export function statement(pid, sessions, finance) {
 export function groupCashback(sessions, finance, cycleId) {
   const cycles = cycleList(finance);
   const ids = periodIds(cycles, cycleId);
-  const games = attendanceRecords(sessions, finance).filter((r) => ids.has(r.cycleId) && r.credited).length;
-  const line = games * FINANCE_RULES.cashbackPerGame;
+  const line = attendanceRecords(sessions, finance).filter((r) => ids.has(r.cycleId) && r.credited).reduce((t, r) => t + r.cashbackCents, 0);
   const contributions = (finance?.contributions || []).filter((c) => ids.has(cycleKey(cycles, c.at)));
   const contrib = contributions.reduce((t, c) => t + c.cents, 0);
   return { line, contrib, total: line + contrib, contributions };
@@ -536,7 +537,7 @@ export function cashbackTotals(goalkeepers = [], line = []) {
 
 /** Lista de pagamentos de uma pelada e totais do caixa do dia. */
 export function paymentSummary(s, finance = {}) {
-  const fee = sessionPrices(s, finance).peladaFee; // RN-180: valor vigente na data da pelada
+  const { peladaFee: fee, cashback: perGame } = sessionPrices(s, finance); // RN-180/RN-181: valores vigentes na data da pelada
   const rows = Object.values(s.snapshot || {})
     .map((p) => {
       const type = p.type === 'gk' ? 'gk' : 'line';
@@ -557,8 +558,9 @@ export function paymentSummary(s, finance = {}) {
     paid,
     fee,
     collected: paid * fee,
-    operational: paid * (fee - FINANCE_RULES.cashbackPerGame),
-    cashbackRetained: paid * FINANCE_RULES.cashbackPerGame,
+    perGame,
+    operational: paid * (fee - perGame),
+    cashbackRetained: paid * perGame,
     expected: line.filter((r) => r.method !== 'exempt').length * fee,
   };
 }
@@ -724,8 +726,8 @@ export function callPaymentOf(callPayments = {}, session, pid) {
 export const FIELD_DURATIONS = [{ minutes: 60, label: '1h' }, { minutes: 90, label: '1h30' }, { minutes: 120, label: '2h' }];
 export const DEFAULT_FIELD_DURATION = 120;
 
-/** Valores iniciais (antes de qualquer reajuste): pelada R$ 18; campo 1h R$ 160, 1h30 R$ 200, 2h R$ 240. */
-export const DEFAULT_PRICES = Object.freeze({ id: 'default', from: null, peladaFee: FINANCE_RULES.lineFee, field: Object.freeze({ 60: 16000, 90: 20000, 120: 24000 }) });
+/** Valores iniciais (antes de qualquer reajuste): pelada R$ 18; cashback R$ 3 por presença paga (RN-181); campo 1h R$ 160, 1h30 R$ 200, 2h R$ 240. */
+export const DEFAULT_PRICES = Object.freeze({ id: 'default', from: null, peladaFee: FINANCE_RULES.lineFee, cashback: FINANCE_RULES.cashbackPerGame, field: Object.freeze({ 60: 16000, 90: 20000, 120: 24000 }) });
 
 const MAX_PRICE = 1000000; // R$ 10.000: proteção contra digitação errada
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -743,13 +745,15 @@ export const durationLabel = (m) => FIELD_DURATIONS.find((d) => d.minutes === m)
 
 /** Uma faixa de valores completa: campos ausentes ou inválidos (dado antigo/corrompido) caem no padrão. */
 function normalizePrices(p) {
-  const fee = Number.isInteger(p?.peladaFee) && p.peladaFee >= FINANCE_RULES.cashbackPerGame ? p.peladaFee : DEFAULT_PRICES.peladaFee;
+  // RN-181: vigência antiga sem cashback (ou inválido) vale R$ 3; a pelada nunca fica menor que o cashback.
+  const cashback = Number.isInteger(p?.cashback) && p.cashback >= 0 && p.cashback <= MAX_PRICE ? p.cashback : DEFAULT_PRICES.cashback;
+  const fee = Number.isInteger(p?.peladaFee) && p.peladaFee >= cashback ? p.peladaFee : Math.max(DEFAULT_PRICES.peladaFee, cashback);
   const field = {};
   for (const { minutes } of FIELD_DURATIONS) {
     const v = p?.field?.[minutes];
     field[minutes] = Number.isInteger(v) && v >= 0 ? v : DEFAULT_PRICES.field[minutes];
   }
-  return { id: p?.id || 'default', from: p?.from || null, at: p?.at || null, peladaFee: fee, field };
+  return { id: p?.id || 'default', from: p?.from || null, at: p?.at || null, peladaFee: fee, cashback, field };
 }
 
 /** Faixas de vigência válidas, da mais antiga para a mais nova (a última de cada dia vale). */
@@ -796,7 +800,8 @@ export function setFieldDuration(state, minutes) {
 function priceCents(text, label, min = 1) {
   let cents;
   try {
-    cents = typeof text === 'number' ? text : parseMoney(text);
+    const zero = min === 0 && typeof text !== 'number' && /^0+(?:[.,]0{0,2})?$/.test(String(text ?? '').replace(/R\$|\s/gi, ''));
+    cents = typeof text === 'number' ? text : zero ? 0 : parseMoney(text);
   } catch {
     throw new RuleError(`${label}: valor inválido.`);
   }
@@ -805,19 +810,21 @@ function priceCents(text, label, min = 1) {
 }
 
 /**
- * RN-180: reajuste com data de vigência ("a partir de"). Vale daquele dia em diante; dias anteriores mantêm os
- * valores da época. Mesma data já cadastrada → substitui aquela faixa. O valor da pelada não pode ser menor que
- * o cashback (R$ 3), que continua fixo por presença paga (o operacional é o restante).
+ * RN-180/RN-181: reajuste com data de vigência ("a partir de") do valor da pelada, do cashback por presença paga e do
+ * campo. Vale daquele dia em diante; dias anteriores mantêm os valores da época. Mesma data já cadastrada → substitui
+ * aquela faixa. Cashback pode ser R$ 0 (nunca negativo); a pelada não pode ser menor que ele (o operacional é o resto).
  */
-export function setPrices(finance, { from, peladaFee, field = {} } = {}, now = new Date().toISOString()) {
+export function setPrices(finance, { from, peladaFee, cashback = DEFAULT_PRICES.cashback, field = {} } = {}, now = new Date().toISOString()) {
   const day = String(from || '').trim();
   if (!DAY_RE.test(day) || dayKey(`${day}T12:00:00`) !== day) throw new RuleError('Informe a data de vigência (a partir de).');
-  const fee = priceCents(peladaFee, 'Valor da pelada', FINANCE_RULES.cashbackPerGame);
+  const cb = priceCents(cashback, 'Cashback por presença', 0); // RN-181: R$ 0 permitido; negativo não
+  const fee = priceCents(peladaFee, 'Valor da pelada');
+  if (fee < cb) throw new RuleError('O valor da pelada não pode ser menor que o cashback por presença.');
   const f = {};
   for (const d of FIELD_DURATIONS) f[d.minutes] = priceCents(field[d.minutes], `Campo ${d.label}`);
   const list = Array.isArray(finance?.prices) ? finance.prices : [];
   const same = list.find((p) => p.from === day);
-  const entry = { id: same?.id || newId('pr'), from: day, peladaFee: fee, field: f, at: now };
+  const entry = { id: same?.id || newId('pr'), from: day, peladaFee: fee, cashback: cb, field: f, at: now };
   const prices = same ? list.map((p) => (p.from === day ? entry : p)) : [...list, entry];
   return { finance: { ...finance, prices }, message: `Valores a partir de ${day.split('-').reverse().join('/')} salvos.` };
 }
@@ -845,7 +852,7 @@ export function dayClosing(s, finance = {}) {
   const sum = paymentSummary(s, finance);
   const received = sum.collected;
   const field = prices.field[duration];
-  const cashback = sum.paid * FINANCE_RULES.cashbackPerGame;
+  const cashback = sum.cashbackRetained; // RN-181: cashback vigente na data
   const leftover = received - field - cashback;
   return {
     duration, durationLabel: durationLabel(duration), saved: validDuration(s?.fieldDuration),

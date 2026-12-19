@@ -112,8 +112,8 @@ dia (chamada, esteira, pagamentos, sorteio…), mas **só quem tem a senha maste
 Aba **Caixa** (💲 na barra de baixo). O **1º ciclo oficial** já está valendo (desde 10/12/2026 não há mais modo teste);
 as peladas registradas antes disso fazem parte dele.
 - **Presença:** quem está na pelada ganha uma presença quando ela é **iniciada** (sorteio não iniciado não conta).
-- **Linha:** R$ 18 por pelada (R$ 15 operacional + R$ 3 de cashback). Cada presença **paga** (Pix, Cartão ou
-  Dinheiro) soma **R$ 3** ao cashback; pendente não soma (o crédito aparece quando o pagamento é marcado).
+- **Linha:** R$ 18 por pelada (R$ 15 operacional + R$ 3 de cashback; valores iniciais, reajustáveis com data de
+  vigência em Ajustes). Cada presença **paga** (Pix, Cartão ou Dinheiro) soma o cashback vigente na data (**R$ 3** hoje); pendente não soma (o crédito aparece quando o pagamento é marcado).
 - **Goleiros:** contam presença (ranking Top 4), são isentos da taxa e **nunca** geram os R$ 3 automáticos; o
   cashback deles vem só de **aportes livres** (ex.: R$ 30, R$ 50) lançados pelo admin.
 - **Festa (R$ 300):** o cashback abate a taxa; paga-se só a diferença. O cashback só zera quando o admin inicia
@@ -157,8 +157,8 @@ as peladas registradas antes disso fazem parte dele.
   geral conferida com o esperado; e o **Resultado do dia** (recebido, pagamento do campo, cashback do dia e a sobra para o
   caixa operacional, em vermelho se não cobrir campo + cashback); atalho
   "💰 Pagamentos" no sorteio e em "⋯ Mais" na partida), **Aportes** e, em **Ajustes → Financeiro e Pix**,
-  **💲 Reajustar valores** (valor da pelada e do campo por duração, com data "a partir de": dias anteriores mantêm os
-  valores da época; o cashback segue R$ 3 por presença paga), configurar o Pix/QR Code e **🧹 Zerar lançamentos de teste** (apaga peladas, presenças, pagamentos e aportes;
+  **💲 Reajustar valores** (valor da pelada, **cashback por presença paga** — R$ 3,00 no início, pode ir de R$ 0,00 para
+  cima — e campo por duração, com data "a partir de": dias anteriores mantêm os valores da época), configurar o Pix/QR Code e **🧹 Zerar lançamentos de teste** (apaga peladas, presenças, pagamentos e aportes;
   mantém cadastro e Pix; pede para digitar ZERAR; recusa com pelada em andamento ou rascunho). Depois de zerar,
   começa o ciclo oficial, e o botão vira **⚠️ Apagar todo o histórico**, que pede APAGAR TUDO.
 - **Dois admins ao mesmo tempo:** aportes, ciclos e acertos lançados por admins diferentes (mesmo um deles sem

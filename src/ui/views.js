@@ -635,7 +635,7 @@ function cashbackSummaryView(tb) {
       <div class="cb-sum-total"><span>Total de cashback</span><b>${formatMoney(s.total)}</b></div>
       <dl class="cb-sum-rows">
         ${line('Linha', s.line)}${line('🧤 Goleiros', s.gk)}
-        ${line(`Presenças pagas <small>${s.paidGames} × ${formatMoney(FINANCE_RULES.cashbackPerGame)}</small>`, s.games, 'cb-sep')}${line('Aportes', s.contrib)}
+        ${line(`Presenças pagas <small>${s.paidGames}</small>`, s.games, 'cb-sep')}${line('Aportes', s.contrib)}
       </dl>
       <p class="muted small">Desde ${esc(tb.cashbackSince)} · ${s.athletes} atleta(s) com saldo. Presença no gol não gera cashback.</p>
     </section>`;
@@ -672,7 +672,7 @@ function cashbackTableView(f) {
       <thead><tr><th>Atleta</th><th class="num">Presença</th><th class="num">Aportes</th><th class="num">Cashback</th></tr></thead>
       <tbody>${section('🧤 Goleiros', tb.goalkeepers, tb.cut.gk)}${section('Linha', tb.line, tb.cut.line)}</tbody>
     </table>`}
-    <p class="muted small">Presença = presenças ÷ jogos realizados no ciclo. Valores em R$. Cashback = ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga na linha + aportes; presença no gol não gera cashback.</p>`;
+    <p class="muted small">Presença = presenças ÷ jogos realizados no ciclo. Valores em R$. Cashback = ${formatMoney(pricesOn(f, new Date().toISOString()).cashback)} por presença paga na linha hoje (cada pelada usa o valor vigente na sua data) + aportes; presença no gol não gera cashback.</p>`;
 }
 
 function statementTab(f) {
@@ -696,7 +696,7 @@ function statementTab(f) {
         <div><b>${formatMoney(c.total).replace('R$ ', '')}</b><span>cashback (R$)</span></div>
       </div>
       <p class="small"><b>${esc(sem.label)}</b> · ${cyclePeriod(sem)} · ${sem.total} jogo(s) realizados.</p>
-      <p class="small">Cashback desde ${esc(c.sinceLabel)}: ${c.lineGames} presença(s) paga(s) × ${formatMoney(FINANCE_RULES.cashbackPerGame)} = <b>${formatMoney(c.lineCents)}</b>${c.contribCents ? ` + aportes <b>${formatMoney(c.contribCents)}</b>` : ''}.${c.uncredited ? ` <span class="warn-text">${c.uncredited} presença(s) sem pagamento quitado não gera(m) cashback.</span>` : ''}</p>
+      <p class="small">Cashback desde ${esc(c.sinceLabel)}: ${c.lineGames} presença(s) paga(s) = <b>${formatMoney(c.lineCents)}</b>${c.contribCents ? ` + aportes <b>${formatMoney(c.contribCents)}</b>` : ''}.${c.uncredited ? ` <span class="warn-text">${c.uncredited} presença(s) sem pagamento quitado não gera(m) cashback.</span>` : ''}</p>
       <div class="party ${c.partyPaid ? 'paid' : ''}">🎉 Festa de fim de ano (${formatMoney(c.partyFee)}): ${c.partyPaid ? '<b>quitada com o cashback!</b>' : `falta <b>${formatMoney(c.partyRemaining)}</b>`}${c.settlement ? ` · ✅ acerto registrado em ${dateShort(c.settlement.at)}` : ''}</div>
       ${admin && (c.total || c.settlement) ? `<ul class="plain small party-hist">${partyLine(pid, c, admin)}</ul>` : ''}
       ${st.pending ? `<p class="alert warn small">${st.pending} pelada(s) sem pagamento registrado (sem cashback até quitar).</p>` : ''}
@@ -706,7 +706,7 @@ function statementTab(f) {
     </div>
     <h2 class="section-title">Lançamentos desde ${esc(c.sinceLabel)}</h2>
     ${entries ? `<ul class="plain small stmt-list">${entries}</ul>` : '<p class="muted">Nenhum lançamento neste período.</p>'}
-    <p class="muted small">Linha: ${formatMoney(pricesOn(f, new Date().toISOString()).peladaFee)} por pelada hoje (o restante operacional + ${formatMoney(FINANCE_RULES.cashbackPerGame)} de cashback, creditado quando a pelada é paga por Pix, Cartão ou Dinheiro). Goleiro: isento, cashback por aportes livres. O cashback só zera quando a tesouraria inicia um ciclo novo marcando "zerar cashback".</p>`;
+    <p class="muted small">Linha: ${formatMoney(pricesOn(f, new Date().toISOString()).peladaFee)} por pelada hoje (o restante operacional + ${formatMoney(pricesOn(f, new Date().toISOString()).cashback)} de cashback, creditado quando a pelada é paga por Pix, Cartão ou Dinheiro). Goleiro: isento, cashback por aportes livres. O cashback só zera quando a tesouraria inicia um ciclo novo marcando "zerar cashback".</p>`;
 }
 
 /** Bloco do Pix da tesouraria (aba e janela rápida). */
@@ -743,7 +743,7 @@ function cashTab() {
     ${closed ? `<p class="alert warn small">🔒 Pelada do ciclo "${esc(closed.label)}", já encerrado. Mudar um pagamento aqui altera o cashback desse período e pede confirmação.</p>` : ''}
     ${cashClosing(s, f)}
     <ul class="list pay-list">${p.rows.map(row).join('')}</ul>
-    <p class="muted small">Toque de novo na forma marcada para voltar a "pendente". Só a pelada paga (Pix, Cartão ou Dinheiro) soma ${formatMoney(FINANCE_RULES.cashbackPerGame)} ao cashback; pendente não soma. Goleiros são isentos.</p>`;
+    <p class="muted small">Toque de novo na forma marcada para voltar a "pendente". Só a pelada paga (Pix, Cartão ou Dinheiro) soma ${formatMoney(p.perGame)} ao cashback (valor vigente nesta data); pendente não soma. Goleiros são isentos.</p>`;
 }
 
 /** RN-140: fechamento de caixa do dia — por forma, pendentes e soma geral conferida com o esperado. */
@@ -781,13 +781,13 @@ function dayResult(d) {
       <table class="cash-table day-res">
         <tbody>${row('Recebido no dia <small>Pix + Cartão + Dinheiro</small>', d.received)}${
   row(`Pagamento do campo <small>${d.durationLabel}</small>`, -d.field)}${
-  row(`Cashback do dia <small>${d.paid} × ${formatMoney(FINANCE_RULES.cashbackPerGame)}</small>`, -d.cashback)}</tbody>
+  row(`Cashback do dia <small>${d.paid} × ${formatMoney(d.prices.cashback)}</small>`, -d.cashback)}</tbody>
         <tfoot>${row('Sobra / caixa operacional', d.leftover, d.short ? 'neg' : '')}</tfoot>
       </table>
       ${d.short
     ? `<p class="cash-diff small">⚠️ Saldo insuficiente: faltam <b>${formatMoney(-d.leftover)}</b> para cobrir campo + cashback.</p>`
     : '<p class="muted small">Sobra para reserva, confraternização e churrasco.</p>'}
-      <p class="muted small">Valores vigentes nesta data: pelada ${formatMoney(d.prices.peladaFee)}, campo ${formatMoney(d.field)} (${d.durationLabel}). Presença no gol não gera cashback.</p>`;
+      <p class="muted small">Valores vigentes nesta data: pelada ${formatMoney(d.prices.peladaFee)}, cashback ${formatMoney(d.prices.cashback)} por presença, campo ${formatMoney(d.field)} (${d.durationLabel}). Presença no gol não gera cashback.</p>`;
 }
 
 function contributionsTab(f) {
@@ -816,15 +816,16 @@ function pricesBlock(f) {
   const hist = priceHistory(f).reverse();
   const fromTxt = (p) => (p.from ? p.from.split('-').reverse().join('/') : 'o início');
   const del = (p) => (adminActive() ? `<button class="btn small danger-ghost" data-act="prices-del" data-id="${esc(p.id)}" aria-label="Excluir vigência">✕</button>` : '');
-  const line = (p) => `Pelada ${formatMoney(p.peladaFee)} · campo ${FIELD_DURATIONS.map((d) => `${d.label} ${formatMoney(p.field[d.minutes])}`).join(' · ')}`;
+  const line = (p) => `Pelada ${formatMoney(p.peladaFee)} · cashback ${formatMoney(p.cashback)} · campo ${FIELD_DURATIONS.map((d) => `${d.label} ${formatMoney(p.field[d.minutes])}`).join(' · ')}`;
   return `<div class="price-box">
       <p class="small"><b>💲 Valores vigentes hoje</b> (desde ${fromTxt(now)})</p>
       <dl class="price-rows">
         <div><dt>Pelada (linha)</dt><dd>${formatMoney(now.peladaFee)}</dd></div>
+        <div><dt>Cashback por presença</dt><dd>${formatMoney(now.cashback)}</dd></div>
         ${FIELD_DURATIONS.map((d) => `<div><dt>Campo ${d.label}</dt><dd>${formatMoney(now.field[d.minutes])}</dd></div>`).join('')}
       </dl>
       ${hist.length ? `<details class="price-hist"><summary class="small">Vigências (${hist.length})</summary><ul class="plain small">${hist.map((p) => `<li><div><b>A partir de ${fromTxt(p)}</b><br>${line(p)}</div>${del(p)}</li>`).join('')}</ul></details>` : ''}
-      <p class="muted small">Cada reajuste vale da data de vigência em diante; os dias anteriores mantêm os valores da época. O cashback continua ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga.</p>
+      <p class="muted small">Cada reajuste vale da data de vigência em diante; os dias anteriores mantêm os valores da época (inclusive o cashback por presença paga).</p>
     </div>`;
 }
 

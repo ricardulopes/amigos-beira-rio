@@ -685,7 +685,7 @@ suite('Financeiro — duração do campo, valores com vigência e resultado do d
     const ok = { from: '2027-01-01', peladaFee: '18', field: { 60: '160', 90: '200', 120: '240' } };
     assert.throws(() => setPrices(fin(), { ...ok, from: '' }), /data de vigência/);
     assert.throws(() => setPrices(fin(), { ...ok, from: '2027-02-31' }), /data de vigência/);
-    assert.throws(() => setPrices(fin(), { ...ok, peladaFee: '2,00' }), /Valor da pelada: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, peladaFee: '2,00' }), /menor que o cashback/);
     assert.throws(() => setPrices(fin(), { ...ok, field: { 60: '0', 90: '200', 120: '240' } }), /Campo 1h: valor inválido/);
     assert.throws(() => setPrices(fin(), { ...ok, field: { 60: 'abc', 90: '200', 120: '240' } }), /Campo 1h: valor inválido/);
     assert.equal(setPrices(fin(), ok).finance.prices[0].field[90], 20000);
@@ -702,5 +702,58 @@ suite('Financeiro — duração do campo, valores com vigência e resultado do d
     const s = setFieldDuration(mkSession([5, 5]), 60).state;
     assert.equal(fieldDurationOf(JSON.parse(JSON.stringify(s))), 60);
     assert.equal(dayClosing({ snapshot: {} }, undefined).field, 24000, 'pelada sem data nem duração: padrão seguro');
+  });
+});
+
+suite('Financeiro — cashback por presença com vigência (RN-181)', () => {
+  const ok = { from: '2026-12-20', peladaFee: '18', field: { 60: '160', 90: '200', 120: '240' } };
+
+  test('Edição e validação: R$ 0 a R$ 5 aceitos, negativo e inválido recusados, pelada ≥ cashback', () => {
+    const cb = (v) => pricesOn(setPrices(fin(), { ...ok, cashback: v }).finance, '2026-12-25').cashback;
+    assert.deepEqual([cb('2'), cb('4,00'), cb('5'), cb('0,00'), cb('0'), cb('R$ 0')], [200, 400, 500, 0, 0, 0]);
+    assert.throws(() => setPrices(fin(), { ...ok, cashback: '-2' }), /Cashback por presença: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, cashback: -100 }), /Cashback por presença: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, cashback: '' }), /Cashback por presença: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, cashback: 'abc' }), /Cashback por presença: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, peladaFee: '5', cashback: '6' }), /menor que o cashback/);
+    assert.equal(setPrices(fin(), ok).finance.prices[0].cashback, 300, 'sem informar, R$ 3');
+  });
+
+  test('Vigência retroativa: dias anteriores mantêm R$ 3; da data em diante vale o novo em cashback, caixa e resumos', () => {
+    const players = [L('ana', 'Ana'), L('beto', 'Beto'), G('gil', 'Gil (Gol)')];
+    const s = [
+      pel('a', '2026-12-09T20:00:00', [L('ana', 'Ana'), L('beto', 'Beto'), G('gil', 'Gil (Gol)')], { payments: { ana: 'pix', beto: 'cash' } }),
+      pel('b', '2026-12-16T20:00:00', [L('ana', 'Ana'), L('beto', 'Beto'), G('gil', 'Gil (Gol)')], { payments: { ana: 'pix' } }),
+    ];
+    const f = setPrices(fin(), { ...ok, from: '2026-12-16', cashback: '5' }, '2026-12-18T10:00:00').finance; // retroativo a 16/12
+    const cyc = cycleList(f)[0].id;
+    const ana = cycleCashback('ana', s, f, cyc);
+    assert.deepEqual([ana.lineGames, ana.lineCents], [2, 300 + 500], '09/12 com R$ 3, 16/12 com R$ 5');
+    assert.equal(cycleCashback('beto', s, f, cyc).lineCents, 300);
+    assert.equal(cycleCashback('gil', s, f, cyc).total, 0, 'presença no gol não gera cashback');
+    assert.deepEqual(statement('ana', s, f).entries.filter((e) => e.kind === 'game').map((e) => e.cents), [500, 300]);
+    assert.equal(groupCashback(s, f, cyc).line, 1100);
+    const t = cashbackTable(players, s, f);
+    assert.deepEqual([t.totals.total, t.totals.games, t.totals.paidGames], [1100, 1100, 3]);
+    // Fechamento: o dia novo usa R$ 5 no cashback e o operacional é o resto; o antigo segue R$ 3.
+    assert.deepEqual([paymentSummary(s[1], f).cashbackRetained, paymentSummary(s[1], f).operational], [500, 1300]);
+    assert.deepEqual([paymentSummary(s[0], f).cashbackRetained, paymentSummary(s[0], f).operational], [600, 3000]);
+    const d = dayClosing(s[1], f);
+    assert.deepEqual([d.cashback, d.leftover, d.prices.cashback], [500, 1800 - 24000 - 500, 500]);
+    // Substituir na mesma data respeita os dias anteriores; R$ 0 zera o cashback só dali em diante.
+    const z = setPrices(f, { ...ok, from: '2026-12-16', cashback: '0' }).finance;
+    assert.equal(z.prices.length, 1);
+    assert.deepEqual([cycleCashback('ana', s, z, cyc).lineCents, dayClosing(s[1], z).cashback, dayClosing(s[0], z).cashback], [300, 0, 600]);
+  });
+
+  test('Fallback: vigência antiga ou nuvem sem cashback vale R$ 3,00; valor estranho também', () => {
+    const legacy = { prices: [{ id: 'old', from: '2026-12-01', peladaFee: 2000, field: { 60: 16000, 90: 20000, 120: 24000 } }] };
+    assert.deepEqual([pricesOn(legacy, '2026-12-10').cashback, pricesOn(legacy, '2026-12-10').peladaFee], [300, 2000]);
+    assert.equal(pricesOn(financeSettings({ finance: legacy }), '2026-12-10').cashback, 300);
+    assert.equal(pricesOn({ prices: [{ id: 'x', from: '2026-12-01', cashback: -5 }] }, '2026-12-10').cashback, 300);
+    assert.equal(pricesOn({}, '2026-12-10').cashback, 300, 'sem tabela');
+    const s = [pel('a', '2026-12-09T20:00:00', [L('ana', 'Ana')], { payments: { ana: 'pix' } })];
+    assert.equal(cycleCashback('ana', s, legacy, cycleList(legacy)[0].id).lineCents, 300);
+    assert.equal(attendanceRecords(s)[0].cashbackCents, 300, 'sem finanças: R$ 3');
   });
 });

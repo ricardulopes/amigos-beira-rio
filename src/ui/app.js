@@ -1276,7 +1276,7 @@ const actions = {
     const cur = pricesOn(financeSettings(app.db.settings), new Date().toISOString());
     const brl = (c) => formatMoney(c).replace('R$ ', '');
     openModal('prices', {
-      from: dayKey(new Date().toISOString()), peladaFee: brl(cur.peladaFee),
+      from: dayKey(new Date().toISOString()), peladaFee: brl(cur.peladaFee), cashback: brl(cur.cashback),
       ...Object.fromEntries(FIELD_DURATIONS.map((x) => [`f${x.minutes}`, brl(cur.field[x.minutes])])),
     });
   },
@@ -1284,7 +1284,7 @@ const actions = {
     const m = app.ui.modal;
     try {
       const field = Object.fromEntries(FIELD_DURATIONS.map((x) => [x.minutes, m[`f${x.minutes}`]]));
-      const res = setPrices(financeSettings(app.db.settings), { from: m.from, peladaFee: m.peladaFee, field });
+      const res = setPrices(financeSettings(app.db.settings), { from: m.from, peladaFee: m.peladaFee, cashback: m.cashback, field });
       app.db.settings.finance = res.finance;
       if (save()) {
         app.ui.modal = null;
