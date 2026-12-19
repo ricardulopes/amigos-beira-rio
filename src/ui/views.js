@@ -9,7 +9,7 @@ import {
   vestOf, vestName, incomingVest, outGallery, gameBoard, drawLineup, historyRanking, RANKING_PERIODS, RANKING_SORTS, RANKING_MIN_GAMES,
   financeSettings, cyclesAvailable, cycleRanking, cycleList, NEXT_CYCLE, statement, paymentSummary, formatMoney, PAYMENT_METHODS, FINANCE_RULES,
   CALL_PAYMENT_METHODS, lineLimitStatus, callPaymentOf, cashReport,
-  groupCashback, closedCycleOf, reopenInfo, financeAthletes, cashbackTable, ordinal, usesGkQueue, goalkeeperPreview,
+  groupCashback, closedCycleOf, reopenInfo, financeAthletes, cashbackTable, ordinal, FIELD_DURATIONS, dayClosing, pricesOn, priceHistory, usesGkQueue, goalkeeperPreview,
 } from '../domain/index.js';
 
 export const CLUB_NAME = 'Amigos Beira Rio';
@@ -706,7 +706,7 @@ function statementTab(f) {
     </div>
     <h2 class="section-title">Lançamentos desde ${esc(c.sinceLabel)}</h2>
     ${entries ? `<ul class="plain small stmt-list">${entries}</ul>` : '<p class="muted">Nenhum lançamento neste período.</p>'}
-    <p class="muted small">Linha: ${formatMoney(FINANCE_RULES.lineFee)} por pelada (${formatMoney(FINANCE_RULES.operational)} operacional + ${formatMoney(FINANCE_RULES.cashbackPerGame)} de cashback, creditado quando a pelada é paga por Pix, Cartão ou Dinheiro). Goleiro: isento, cashback por aportes livres. O cashback só zera quando a tesouraria inicia um ciclo novo marcando "zerar cashback".</p>`;
+    <p class="muted small">Linha: ${formatMoney(pricesOn(f, new Date().toISOString()).peladaFee)} por pelada hoje (o restante operacional + ${formatMoney(FINANCE_RULES.cashbackPerGame)} de cashback, creditado quando a pelada é paga por Pix, Cartão ou Dinheiro). Goleiro: isento, cashback por aportes livres. O cashback só zera quando a tesouraria inicia um ciclo novo marcando "zerar cashback".</p>`;
 }
 
 /** Bloco do Pix da tesouraria (aba e janela rápida). */
@@ -717,7 +717,7 @@ export function pixBlock(f) {
     ${f.pixName ? `<p class="center"><b>${esc(f.pixName)}</b></p>` : ''}
     ${f.pixKey ? `<div class="field"><span>Chave Pix</span><div class="copy-row"><code>${esc(f.pixKey)}</code><button class="btn small" data-act="pix-copy" data-k="key">Copiar</button></div></div>` : ''}
     ${f.pixCopyPaste ? `<div class="field"><span>Pix Copia e Cola</span><div class="copy-row"><code class="cc">${esc(f.pixCopyPaste)}</code><button class="btn small primary" data-act="pix-copy" data-k="cc">Copiar</button></div></div>` : ''}
-    <p class="muted small">Pelada (linha): ${formatMoney(FINANCE_RULES.lineFee)}. Goleiros são isentos; aportes de cashback são livres.</p>
+    <p class="muted small">Pelada (linha): ${formatMoney(pricesOn(f, new Date().toISOString()).peladaFee)} hoje. Goleiros são isentos; aportes de cashback são livres.</p>
   </div>`;
 }
 
@@ -729,41 +729,65 @@ function cashTab() {
   const list = app.db.sessions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!list.length) return '<div class="card empty">Nenhuma pelada ainda. Faça o sorteio; os pagamentos do dia aparecem aqui.</div>';
   const s = list.find((x) => x.id === app.ui.paySid) || activeSession() || list[0];
-  const p = paymentSummary(s);
+  const f = financeSettings(app.db.settings);
+  const p = paymentSummary(s, f);
   const chips = list.slice(0, 8).map((x) => `<button class="chip ${x.id === s.id ? 'on' : ''}" data-act="fpay-pick" data-id="${esc(x.id)}">${dateShort(x.createdAt)}${x.status === 'live' ? ' ●' : ''}</button>`).join('');
   const row = (r) => (r.type === 'gk'
     ? `<li class="pay-row"><span class="name">🧤 ${esc(r.name)}</span><span class="pill">Isento (goleiro)</span><button class="btn small" data-act="contrib-new" data-pid="${esc(r.pid)}">+ Aporte</button></li>`
     : `<li class="pay-row ${r.method ? '' : 'pending'}"><span class="name">${esc(r.name)}</span><div class="pay-chips">${CALL_PAYMENT_METHODS // RN-156: só Pix, Cartão e Dinheiro
       .map((m) => `<button class="chip ${r.method === m ? 'on' : ''}" data-act="pay-set" data-sid="${esc(s.id)}" data-pid="${esc(r.pid)}" data-m="${r.method === m ? '' : m}">${PAYMENT_METHODS[m]}</button>`).join('')}${
       r.method === 'exempt' ? '<span class="pill">Isento (registro antigo)</span>' : ''}</div></li>`);
-  const closed = closedCycleOf(s, financeSettings(app.db.settings));
+  const closed = closedCycleOf(s, f);
   return `<div class="chips scroll-x">${chips}</div>
     <p class="small"><b>${esc(s.title)}</b>${s.status === 'draft' ? ' · <span class="warn-text">sorteio ainda não iniciado (a presença conta quando a pelada começa)</span>' : ''}</p>
     ${closed ? `<p class="alert warn small">🔒 Pelada do ciclo "${esc(closed.label)}", já encerrado. Mudar um pagamento aqui altera o cashback desse período e pede confirmação.</p>` : ''}
-    ${cashClosing(s, p)}
+    ${cashClosing(s, f)}
     <ul class="list pay-list">${p.rows.map(row).join('')}</ul>
     <p class="muted small">Toque de novo na forma marcada para voltar a "pendente". Só a pelada paga (Pix, Cartão ou Dinheiro) soma ${formatMoney(FINANCE_RULES.cashbackPerGame)} ao cashback; pendente não soma. Goleiros são isentos.</p>`;
 }
 
 /** RN-140: fechamento de caixa do dia — por forma, pendentes e soma geral conferida com o esperado. */
-export function cashClosing(s, p = paymentSummary(s)) {
-  const r = cashReport(s);
+export function cashClosing(s, f = financeSettings(app.db.settings)) {
+  const r = cashReport(s, f);
+  const day = dayClosing(s, f);
+  // RN-180: duração do campo no topo do card (1h, 1h30, 2h; padrão 2h), salva na própria pelada.
+  const durBtn = (d) => `<button class="${day.duration === d.minutes ? 'on' : ''}" data-act="field-dur" data-sid="${esc(s.id)}" data-v="${d.minutes}"
+    aria-pressed="${day.duration === d.minutes}">${d.label}</button>`;
+  const dur = `<div class="seg field-dur" role="group" aria-label="Duração do campo">${FIELD_DURATIONS.map(durBtn).join('')}</div>`;
   const rows = r.methods.map((m) => `<tr><td>${esc(m.label)}</td><td class="num">${m.count}</td><td class="num">${formatMoney(m.cents)}</td></tr>`).join('');
   const check = r.balanced
     ? `<p class="cash-ok small">✅ Caixa fechado: ${formatMoney(r.total)} recebidos = ${formatMoney(r.expected)} esperados.</p>`
-    : `<p class="cash-diff small">Faltam <b>${formatMoney(r.difference)}</b> para fechar (${r.pending.length} pendente(s) × ${formatMoney(FINANCE_RULES.lineFee)}).</p>`;
+    : `<p class="cash-diff small">Faltam <b>${formatMoney(r.difference)}</b> para fechar (${r.pending.length} pendente(s) × ${formatMoney(r.fee)}).</p>`;
   return `<section class="card cash-report">
       <h3>Fechamento de caixa</h3>
+      <p class="small field-dur-label">Duração do campo</p>
+      ${dur}
       <table class="cash-table">
         <thead><tr><th>Forma</th><th class="num">Atletas</th><th class="num">Valor</th></tr></thead>
         <tbody>${rows}<tr class="pend"><td>Pendentes</td><td class="num">${r.pending.length}</td><td class="num">${formatMoney(r.pendingCents)}</td></tr></tbody>
         <tfoot><tr><td>Soma geral</td><td class="num">${r.methods.reduce((a, m) => a + m.count, 0)}</td><td class="num">${formatMoney(r.total)}</td></tr></tfoot>
       </table>
-      <p class="small">Esperado: <b>${formatMoney(r.expected)}</b> (${r.lineCount - r.exemptLine} de linha × ${formatMoney(FINANCE_RULES.lineFee)})${r.exemptLine ? ` · ${r.exemptLine} de linha isento(s)` : ''}${r.goalkeepers ? ` · ${r.goalkeepers} goleiro(s) isento(s)` : ''}.</p>
+      <p class="small">Esperado: <b>${formatMoney(r.expected)}</b> (${r.lineCount - r.exemptLine} de linha × ${formatMoney(r.fee)})${r.exemptLine ? ` · ${r.exemptLine} de linha isento(s)` : ''}${r.goalkeepers ? ` · ${r.goalkeepers} goleiro(s) isento(s)` : ''}.</p>
       ${check}
       ${r.pending.length ? `<p class="small"><b>Em aberto:</b> ${r.pending.map((x) => esc(x.name)).join(', ')}.</p>` : ''}
-      <p class="muted small">Do recebido, ${formatMoney(p.operational)} operacional + ${formatMoney(p.cashbackRetained)} de cashback.</p>
+      ${dayResult(day)}
     </section>`;
+}
+
+/** RN-180: resultado do dia — recebido, campo, cashback e sobra (negativa fica destacada). */
+function dayResult(d) {
+  const row = (label, cents, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="num">${formatMoney(cents)}</td></tr>`;
+  return `<h4 class="day-res-title">Resultado do dia</h4>
+      <table class="cash-table day-res">
+        <tbody>${row('Recebido no dia <small>Pix + Cartão + Dinheiro</small>', d.received)}${
+  row(`Pagamento do campo <small>${d.durationLabel}</small>`, -d.field)}${
+  row(`Cashback do dia <small>${d.paid} × ${formatMoney(FINANCE_RULES.cashbackPerGame)}</small>`, -d.cashback)}</tbody>
+        <tfoot>${row('Sobra / caixa operacional', d.leftover, d.short ? 'neg' : '')}</tfoot>
+      </table>
+      ${d.short
+    ? `<p class="cash-diff small">⚠️ Saldo insuficiente: faltam <b>${formatMoney(-d.leftover)}</b> para cobrir campo + cashback.</p>`
+    : '<p class="muted small">Sobra para reserva, confraternização e churrasco.</p>'}
+      <p class="muted small">Valores vigentes nesta data: pelada ${formatMoney(d.prices.peladaFee)}, campo ${formatMoney(d.field)} (${d.durationLabel}). Presença no gol não gera cashback.</p>`;
 }
 
 function contributionsTab(f) {
@@ -786,6 +810,24 @@ function contributionsTab(f) {
     <p class="muted small">Aportes livres (ex.: R$ 30, R$ 50) somam ao cashback do atleta — usado principalmente pelos goleiros, isentos da taxa de jogo.</p>`;
 }
 
+/** RN-180: valores vigentes hoje (pelada e campo por duração) e o histórico de vigências. */
+function pricesBlock(f) {
+  const now = pricesOn(f, new Date().toISOString());
+  const hist = priceHistory(f).reverse();
+  const fromTxt = (p) => (p.from ? p.from.split('-').reverse().join('/') : 'o início');
+  const del = (p) => (adminActive() ? `<button class="btn small danger-ghost" data-act="prices-del" data-id="${esc(p.id)}" aria-label="Excluir vigência">✕</button>` : '');
+  const line = (p) => `Pelada ${formatMoney(p.peladaFee)} · campo ${FIELD_DURATIONS.map((d) => `${d.label} ${formatMoney(p.field[d.minutes])}`).join(' · ')}`;
+  return `<div class="price-box">
+      <p class="small"><b>💲 Valores vigentes hoje</b> (desde ${fromTxt(now)})</p>
+      <dl class="price-rows">
+        <div><dt>Pelada (linha)</dt><dd>${formatMoney(now.peladaFee)}</dd></div>
+        ${FIELD_DURATIONS.map((d) => `<div><dt>Campo ${d.label}</dt><dd>${formatMoney(now.field[d.minutes])}</dd></div>`).join('')}
+      </dl>
+      ${hist.length ? `<details class="price-hist"><summary class="small">Vigências (${hist.length})</summary><ul class="plain small">${hist.map((p) => `<li><div><b>A partir de ${fromTxt(p)}</b><br>${line(p)}</div>${del(p)}</li>`).join('')}</ul></details>` : ''}
+      <p class="muted small">Cada reajuste vale da data de vigência em diante; os dias anteriores mantêm os valores da época. O cashback continua ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga.</p>
+    </div>`;
+}
+
 function financeSection() {
   const f = financeSettings(app.db.settings);
   const mode = f.mode === 'test'
@@ -801,11 +843,13 @@ function financeSection() {
   return `<p class="small">${mode}</p>
     <p class="small">${cycleInfo}</p>
     <p class="muted small">Pix: ${f.pixKey || f.pixCopyPaste ? 'configurado' : 'não configurado'}${f.qrImage ? ' · com QR Code' : ''}.</p>
+    ${pricesBlock(f)}
     ${adminActive()
     ? `${open
       ? '<button class="btn wide" data-act="cycle-close">🏁 Encerrar ciclo/semestre atual</button>'
       : '<button class="btn primary wide" data-act="cycle-start">▶️ Iniciar novo ciclo/semestre</button>'}
        ${reopen && !reopen.blocked ? `<button class="btn wide" data-act="cycle-reopen">↩️ Reabrir último ciclo encerrado (${esc(reopen.target.label)})</button>` : ''}
+       <button class="btn wide" data-act="prices-edit">💲 Reajustar valores (pelada e campo)</button>
        <button class="btn wide" data-act="pix-edit">⚙️ Configurar Pix e QR Code</button>
        ${f.mode === 'official'
     ? '<button class="btn danger-ghost wide" data-act="reset-open">⚠️ Apagar todo o histórico (recomeçar do zero)</button>'

@@ -69,6 +69,7 @@ export function financeSettings(settings = {}) {
     cycleStart: f.cycleStart || null,
     cycles: Array.isArray(f.cycles) ? f.cycles : [],
     partySettlements: Array.isArray(f.partySettlements) ? f.partySettlements : [],
+    prices: Array.isArray(f.prices) ? f.prices : [], // RN-180: tabela de valores com vigência
   };
 }
 
@@ -534,12 +535,13 @@ export function cashbackTotals(goalkeepers = [], line = []) {
 // ---------------------------------------------------------------- pagamentos do dia (RN-119)
 
 /** Lista de pagamentos de uma pelada e totais do caixa do dia. */
-export function paymentSummary(s) {
+export function paymentSummary(s, finance = {}) {
+  const fee = sessionPrices(s, finance).peladaFee; // RN-180: valor vigente na data da pelada
   const rows = Object.values(s.snapshot || {})
     .map((p) => {
       const type = p.type === 'gk' ? 'gk' : 'line';
       const method = paymentOf(s, p.id);
-      return { pid: p.id, name: p.name, type, method, due: type === 'line' && method !== 'exempt' ? FINANCE_RULES.lineFee : 0 };
+      return { pid: p.id, name: p.name, type, method, due: type === 'line' && method !== 'exempt' ? fee : 0 };
     })
     .sort((a, b) => (a.type === b.type ? 0 : a.type === 'line' ? -1 : 1) || (a.method ? 1 : 0) - (b.method ? 1 : 0) || a.name.localeCompare(b.name, 'pt-BR'));
   const line = rows.filter((r) => r.type === 'line');
@@ -553,10 +555,11 @@ export function paymentSummary(s) {
     exempt: count('exempt') + rows.filter((r) => r.type === 'gk').length,
     pending: line.filter((r) => !r.method).length,
     paid,
-    collected: paid * FINANCE_RULES.lineFee,
-    operational: paid * FINANCE_RULES.operational,
+    fee,
+    collected: paid * fee,
+    operational: paid * (fee - FINANCE_RULES.cashbackPerGame),
     cashbackRetained: paid * FINANCE_RULES.cashbackPerGame,
-    expected: line.filter((r) => r.method !== 'exempt').length * FINANCE_RULES.lineFee,
+    expected: line.filter((r) => r.method !== 'exempt').length * fee,
   };
 }
 
@@ -677,12 +680,13 @@ export function drawPayments(snapshot = {}, callPayments = {}, sessionPayments =
  * Relatório de fechamento de caixa do dia: por forma (quantidade e valor), pendentes (lista) e soma geral,
  * conferida com o esperado dos atletas de linha presentes (isentos não entram no esperado).
  */
-export function cashReport(s) {
-  const sum = paymentSummary(s);
+export function cashReport(s, finance = {}) {
+  const sum = paymentSummary(s, finance);
+  const fee = sum.fee;
   const line = sum.rows.filter((r) => r.type === 'line');
   const methods = CALL_PAYMENT_METHODS.map((m) => {
     const count = line.filter((r) => r.method === m).length;
-    return { method: m, label: PAYMENT_METHODS[m], count, cents: count * FINANCE_RULES.lineFee };
+    return { method: m, label: PAYMENT_METHODS[m], count, cents: count * fee };
   });
   const pending = line.filter((r) => !r.method).map((r) => ({ pid: r.pid, name: r.name }));
   const total = methods.reduce((a, m) => a + m.cents, 0);
@@ -690,7 +694,8 @@ export function cashReport(s) {
   return {
     methods,
     pending,
-    pendingCents: pending.length * FINANCE_RULES.lineFee,
+    fee,
+    pendingCents: pending.length * fee,
     lineCount: line.length,
     exemptLine: line.filter((r) => r.method === 'exempt').length,
     goalkeepers: sum.rows.filter((r) => r.type === 'gk').length,
@@ -711,4 +716,139 @@ export function callPaymentOf(callPayments = {}, session, pid) {
     return { sid: session.id, method: paymentOf(session, pid) };
   }
   return { sid: null, method: callPayments[pid] || null };
+}
+
+// ---------------------------------------------------------------- campo, valores com vigência e resultado do dia (RN-180)
+
+/** Durações do aluguel do campo, em minutos: exatamente 1h, 1h30 e 2h (padrão 2h). */
+export const FIELD_DURATIONS = [{ minutes: 60, label: '1h' }, { minutes: 90, label: '1h30' }, { minutes: 120, label: '2h' }];
+export const DEFAULT_FIELD_DURATION = 120;
+
+/** Valores iniciais (antes de qualquer reajuste): pelada R$ 18; campo 1h R$ 160, 1h30 R$ 200, 2h R$ 240. */
+export const DEFAULT_PRICES = Object.freeze({ id: 'default', from: null, peladaFee: FINANCE_RULES.lineFee, field: Object.freeze({ 60: 16000, 90: 20000, 120: 24000 }) });
+
+const MAX_PRICE = 1000000; // R$ 10.000: proteção contra digitação errada
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Dia local "AAAA-MM-DD" de uma data ISO (ou do próprio "AAAA-MM-DD"). */
+export function dayKey(iso) {
+  if (DAY_RE.test(String(iso || ''))) return iso;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const validDuration = (m) => FIELD_DURATIONS.some((d) => d.minutes === m);
+export const durationLabel = (m) => FIELD_DURATIONS.find((d) => d.minutes === m)?.label || '';
+
+/** Uma faixa de valores completa: campos ausentes ou inválidos (dado antigo/corrompido) caem no padrão. */
+function normalizePrices(p) {
+  const fee = Number.isInteger(p?.peladaFee) && p.peladaFee >= FINANCE_RULES.cashbackPerGame ? p.peladaFee : DEFAULT_PRICES.peladaFee;
+  const field = {};
+  for (const { minutes } of FIELD_DURATIONS) {
+    const v = p?.field?.[minutes];
+    field[minutes] = Number.isInteger(v) && v >= 0 ? v : DEFAULT_PRICES.field[minutes];
+  }
+  return { id: p?.id || 'default', from: p?.from || null, at: p?.at || null, peladaFee: fee, field };
+}
+
+/** Faixas de vigência válidas, da mais antiga para a mais nova (a última de cada dia vale). */
+export function priceHistory(finance = {}) {
+  return (Array.isArray(finance?.prices) ? finance.prices : [])
+    .filter((p) => p && DAY_RE.test(p.from || ''))
+    .map(normalizePrices)
+    .sort((a, b) => a.from.localeCompare(b.from) || String(a.at || '').localeCompare(String(b.at || '')));
+}
+
+/**
+ * RN-180: valores vigentes num dia — a última faixa com "a partir de" até esse dia. Sem faixa anterior (ou sem
+ * data), valem os valores iniciais: assim dias antigos nunca mudam quando um reajuste começa depois deles.
+ */
+export function pricesOn(finance, iso) {
+  const day = dayKey(iso);
+  let cur = normalizePrices(DEFAULT_PRICES);
+  if (!day) return cur;
+  for (const p of priceHistory(finance)) if (p.from <= day) cur = p;
+  return cur;
+}
+
+/** Valores que valem para uma pelada (pela data em que ela começou; rascunho, pela data de criação). */
+export function sessionPrices(s, finance = {}) {
+  return pricesOn(finance, s ? dateOf(s) : null);
+}
+
+/** Duração do campo da pelada; sem escolha salva (peladas antigas) vale o padrão de 2h. */
+export function fieldDurationOf(s) {
+  return validDuration(s?.fieldDuration) ? s.fieldDuration : DEFAULT_FIELD_DURATION;
+}
+
+/** Comando puro: grava a duração do campo na pelada (só ela muda; outros dias ficam como estão). */
+export function setFieldDuration(state, minutes) {
+  const m = Number(minutes);
+  if (!validDuration(m)) throw new RuleError('Duração inválida. Escolha 1h, 1h30 ou 2h.');
+  const s = clone(state);
+  s.fieldDuration = m;
+  validate(s);
+  return { state: s, message: `Campo: ${durationLabel(m)}.` };
+}
+
+/** Lê um valor em R$ obrigatório e positivo (ou ≥ mínimo) para a tabela. */
+function priceCents(text, label, min = 1) {
+  let cents;
+  try {
+    cents = typeof text === 'number' ? text : parseMoney(text);
+  } catch {
+    throw new RuleError(`${label}: valor inválido.`);
+  }
+  if (!Number.isInteger(cents) || cents < min || cents > MAX_PRICE) throw new RuleError(`${label}: valor inválido.`);
+  return cents;
+}
+
+/**
+ * RN-180: reajuste com data de vigência ("a partir de"). Vale daquele dia em diante; dias anteriores mantêm os
+ * valores da época. Mesma data já cadastrada → substitui aquela faixa. O valor da pelada não pode ser menor que
+ * o cashback (R$ 3), que continua fixo por presença paga (o operacional é o restante).
+ */
+export function setPrices(finance, { from, peladaFee, field = {} } = {}, now = new Date().toISOString()) {
+  const day = String(from || '').trim();
+  if (!DAY_RE.test(day) || dayKey(`${day}T12:00:00`) !== day) throw new RuleError('Informe a data de vigência (a partir de).');
+  const fee = priceCents(peladaFee, 'Valor da pelada', FINANCE_RULES.cashbackPerGame);
+  const f = {};
+  for (const d of FIELD_DURATIONS) f[d.minutes] = priceCents(field[d.minutes], `Campo ${d.label}`);
+  const list = Array.isArray(finance?.prices) ? finance.prices : [];
+  const same = list.find((p) => p.from === day);
+  const entry = { id: same?.id || newId('pr'), from: day, peladaFee: fee, field: f, at: now };
+  const prices = same ? list.map((p) => (p.from === day ? entry : p)) : [...list, entry];
+  return { finance: { ...finance, prices }, message: `Valores a partir de ${day.split('-').reverse().join('/')} salvos.` };
+}
+
+/** Remove uma faixa de vigência (correção de lançamento): os dias dela voltam para a faixa anterior. */
+export function removePrices(finance, id) {
+  const list = Array.isArray(finance?.prices) ? finance.prices : [];
+  if (!list.some((p) => p.id === id)) throw new RuleError('Vigência não encontrada.');
+  return { ...finance, prices: list.filter((p) => p.id !== id) };
+}
+
+/** Peladas registradas a partir de um dia (para avisar quantas um reajuste retroativo alcança). */
+export function peladasFrom(sessions = [], from) {
+  const day = String(from || '');
+  return DAY_RE.test(day) ? sessions.filter((s) => dayKey(dateOf(s)) >= day).length : 0;
+}
+
+/**
+ * RN-180: resultado do dia — recebido (Pix + Cartão + Dinheiro), pagamento do campo pela duração escolhida, cashback
+ * do dia (R$ 3 por presença paga na linha; gol não gera) e a sobra para o caixa operacional (pode ficar negativa).
+ */
+export function dayClosing(s, finance = {}) {
+  const prices = sessionPrices(s, finance);
+  const duration = fieldDurationOf(s);
+  const sum = paymentSummary(s, finance);
+  const received = sum.collected;
+  const field = prices.field[duration];
+  const cashback = sum.paid * FINANCE_RULES.cashbackPerGame;
+  const leftover = received - field - cashback;
+  return {
+    duration, durationLabel: durationLabel(duration), saved: validDuration(s?.fieldDuration),
+    prices, paid: sum.paid, received, field, cashback, leftover, short: leftover < 0,
+  };
 }

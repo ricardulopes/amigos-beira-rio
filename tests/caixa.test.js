@@ -130,3 +130,48 @@ suite('Cashback — resumo do total (RN-179)', () => {
     assert.ok(!/cb-sum[^{]*\{[^}]*(#[0-9a-f]{3,6}\b(?![^;]*var))/i.test(css.match(/\/\* resumo do total de cashback[\s\S]*?\.cb-legend/)?.[0] || ''), 'só cores do tema (variáveis)');
   });
 });
+
+suite('Fechamento de caixa — duração do campo e valores com vigência (RN-180)', () => {
+  test('Seletor 1h/1h30/2h no topo do card, antes da discriminação por forma, salvo na pelada', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const app = await readSource('../src/ui/app.js');
+    const cc = fnBody(views, 'cashClosing');
+    assert.ok(/FIELD_DURATIONS\.map\(durBtn\)/.test(cc), 'botões vêm de FIELD_DURATIONS (domínio)');
+    assert.ok(/data-act="field-dur" data-sid="\$\{esc\(s\.id\)\}" data-v="\$\{d\.minutes\}"/.test(cc), 'cada botão leva a pelada e a duração');
+    const at = (x) => cc.indexOf(x);
+    assert.ok(at('<h3>Fechamento de caixa</h3>') < at('${dur}') && at('${dur}') < at('<table class="cash-table">'), 'seletor no topo, antes de Pix/Cartão/Dinheiro');
+    assert.ok(/'field-dur': \(d\) => exec\('Duração do campo', \(s\) => setFieldDuration\(s, Number\(d\.v\)\), \{ sid: d\.sid/.test(app), 'grava via exec() na própria pelada');
+    assert.ok(!/FREE_ACTIONS = new Set\(\[[\s\S]*?'(field-dur|prices-edit|prices-save|prices-del)'[\s\S]*?\]\);/.test(app), 'ações protegidas pelo PIN');
+  });
+
+  test('Resultado do dia: recebido, campo, cashback e sobra vindos de dayClosing, com alerta de saldo insuficiente', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const cc = fnBody(views, 'cashClosing');
+    const dr = fnBody(views, 'dayResult');
+    assert.ok(/const day = dayClosing\(s, f\);/.test(cc) && cc.includes('${dayResult(day)}'));
+    assert.ok(/const r = cashReport\(s, f\);/.test(cc), 'o fechamento usa o valor vigente na data');
+    for (const l of ['Recebido no dia', 'Pagamento do campo', 'Cashback do dia', 'Sobra / caixa operacional', 'Saldo insuficiente']) assert.ok(dr.includes(l), `rótulo ${l}`);
+    for (const k of ['d.received', 'd.field', 'd.cashback', 'd.leftover', 'd.short']) assert.ok(dr.includes(k), `usa ${k}`);
+    assert.ok(!/[-+*] *\d|\.reduce\(/.test(dr.replace(/-d\.(field|cashback|leftover)/g, '')), 'a tela não calcula o resultado');
+    assert.ok(!/FINANCE_RULES\.lineFee/.test(views), 'nenhum texto usa o valor fixo antigo da pelada');
+  });
+
+  test('Ajustes: valores vigentes, histórico e reajuste com data de vigência (modal e ações)', async () => {
+    const views = await readSource('../src/ui/views.js');
+    const modals = await readSource('../src/ui/modals.js');
+    const app = await readSource('../src/ui/app.js');
+    const css = await readSource('../css/app.css');
+    assert.ok(fnBody(views, 'financeSection').includes('${pricesBlock(f)}'));
+    assert.ok(fnBody(views, 'financeSection').includes('data-act="prices-edit"'));
+    const pb = fnBody(views, 'pricesBlock');
+    assert.ok(/pricesOn\(f, new Date\(\)\.toISOString\(\)\)/.test(pb) && /priceHistory\(f\)/.test(pb));
+    const pm = fnBody(modals, 'pricesModal');
+    assert.ok(/type="date" data-input="m:from"/.test(pm), 'data de vigência obrigatória no formulário');
+    assert.ok(/money\('peladaFee'/.test(pm) && /FIELD_DURATIONS\.map\(\(d\) => money\(`f\$\{d\.minutes\}`/.test(pm));
+    assert.ok(/case 'prices':\n\s+return pricesModal\(m\);/.test(modals));
+    assert.ok(/'prices-save': \(\) => \{[\s\S]*?setPrices\(financeSettings\(app\.db\.settings\), \{ from: m\.from/.test(app));
+    assert.ok(/'prices-del': \(d\) => \{[\s\S]*?openModal\('confirm'/.test(app), 'excluir vigência pede confirmação');
+    for (const sel of ['.seg.field-dur', '.cash-table.day-res tr.neg td', '.price-rows dd', '.price-grid']) assert.ok(css.includes(sel), `estilo ${sel}`);
+    assert.ok(/\.price-grid \{[^}]*minmax\(0, 1fr\)/.test(css), 'grade sem estourar 360 px');
+  });
+});

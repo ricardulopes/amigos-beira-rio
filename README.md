@@ -153,9 +153,12 @@ as peladas registradas antes disso fazem parte dele.
   que você confirma. Depois de "Encerrar", aparece a confirmação final "Sim, encerrar às HH:MM".
 - **Novo sorteio com times já formados** pede confirmação ("Sim, refazer sorteio"); o 1º sorteio da pelada é direto.
 - **Admin (PIN mestre):** **Caixa do dia** (marcar Pix, Cartão ou Dinheiro de cada atleta de linha — não há mais "Isento"; goleiros são isentos —, com o **fechamento de
-  caixa**: atletas e valor por forma, pendentes com nomes e soma geral conferida com o esperado; atalho
+  caixa**: no topo, a **duração do campo** (1h, 1h30 ou 2h; padrão 2h); atletas e valor por forma, pendentes com nomes e soma
+  geral conferida com o esperado; e o **Resultado do dia** (recebido, pagamento do campo, cashback do dia e a sobra para o
+  caixa operacional, em vermelho se não cobrir campo + cashback); atalho
   "💰 Pagamentos" no sorteio e em "⋯ Mais" na partida), **Aportes** e, em **Ajustes → Financeiro e Pix**,
-  configurar o Pix/QR Code e **🧹 Zerar lançamentos de teste** (apaga peladas, presenças, pagamentos e aportes;
+  **💲 Reajustar valores** (valor da pelada e do campo por duração, com data "a partir de": dias anteriores mantêm os
+  valores da época; o cashback segue R$ 3 por presença paga), configurar o Pix/QR Code e **🧹 Zerar lançamentos de teste** (apaga peladas, presenças, pagamentos e aportes;
   mantém cadastro e Pix; pede para digitar ZERAR; recusa com pelada em andamento ou rascunho). Depois de zerar,
   começa o ciclo oficial, e o botão vira **⚠️ Apagar todo o histórico**, que pede APAGAR TUDO.
 - **Dois admins ao mesmo tempo:** aportes, ciclos e acertos lançados por admins diferentes (mesmo um deles sem

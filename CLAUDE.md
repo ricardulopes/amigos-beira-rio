@@ -70,7 +70,8 @@ src/domain/    REGRAS DE NEGÓCIO PURAS. Sem DOM, sem navegador, sem armazenamen
                  (RN-149: `assertPlayersWrite`, `starsChanges`; nível novo/alterado só com ela), formato do PIN
   roster.js      importação da base em lote: leitura da lista, plano (criar/atualizar/excluir), aplicação
   names.js       nome atual do cadastro aplicado a todo o histórico pelo ID do atleta, com relatório (RN-154)
-  finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix (modo teste encerrado, RN-153)
+  finance.js     presenças, pagamento do dia (session.payments), cashback, aportes/Pix (modo teste encerrado, RN-153);
+                 duração do campo (`session.fieldDuration`) e valores com vigência (`settings.finance.prices`, RN-180)
                  (settings.finance), ciclos manuais e rankings por ciclo (Top 32/Top 4), extrato, tabela de cashback (RN-153), reset (RN-118 a RN-128);
                  proteções: ranking guardado, reabrir ciclo, acerto da festa, zerar seguro (RN-129 a RN-132)
   championship.js campeonato semestral (RN-159 a RN-168): regulamento (padrão ou editado pelo admin, RN-176: `regulation`/`quick`, nulo = padrão), equipes/cabeças de chave (texto colado),
@@ -180,7 +181,7 @@ tests/         harness próprio + suítes (*.test.js) + runner de navegador e de
 ## Testes (obrigatório)
 
 - Toda mudança em regra de negócio exige teste novo ou atualizado em `tests/` **antes** de considerar
-  pronto, e toda a suíte precisa passar (hoje: 376 testes). Testes do domínio importam de
+  pronto, e toda a suíte precisa passar (hoje: 384 testes). Testes do domínio importam de
   `../src/domain/index.js`, nunca da interface.
 - Regras de empate/rodízio: testar o **estado interno** (field, queue, permanence, stats, composição
   das equipes), não só textos. Valores em dinheiro: sempre centavos inteiros (`formatMoney`/`parseMoney`). Use `mkSession(sizes, {goalkeepers, config, stars})` de `tests/helpers.js` (`goalkeepers: k` = fila de goleiros; `gks: [...]` = modelo antigo) para

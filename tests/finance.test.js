@@ -6,7 +6,7 @@ import {
   FINANCE_RULES, formatMoney, parseMoney, financeSettings, setPixConfig, setPixQr, attendanceRecords, cyclesAvailable,
   cycleRanking, cycleCashback, statement, groupCashback, paymentSummary, setPayment, addContribution, removeContribution,
   resetPreview, resetCycle, validate, cycleList, currentCycle, closeCycle, startCycle, suggestCycleLabel, FIRST_CYCLE_ID, NEXT_CYCLE,
-  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, cashbackTotals, presenceText, CASHBACK_SORTS, ordinal, resetWord,
+  isPaid, closedCycleOf, assertSessionDeletable, reopenInfo, reopenCycle, settleParty, unsettleParty, financeAthletes, cashbackTable, cashbackTotals, FIELD_DURATIONS, DEFAULT_FIELD_DURATION, pricesOn, sessionPrices, fieldDurationOf, setFieldDuration, setPrices, removePrices, peladasFrom, dayClosing, priceHistory, presenceText, CASHBACK_SORTS, ordinal, resetWord,
   CALL_PAYMENT_METHODS, PAYMENT_METHODS, toggleCallPayment, keepCallPayments, drawPayments, cashReport, callPaymentOf, createSession, redraw,
 } from '../src/domain/index.js';
 
@@ -620,5 +620,87 @@ suite('Financeiro — resumo do total de cashback (RN-179)', () => {
     assert.equal(cashbackTable(players, paid, fin()).totals.total, 600, 'pagamento novo entra no total');
     const gkOnly = [pel('b', '2026-11-29T09:00:00', [G('gil', 'Gil (Gol)')])];
     assert.equal(cashbackTable([G('gil', 'Gil (Gol)')], gkOnly, fin()).totals.total, 0, 'presença no gol não gera cashback');
+  });
+});
+
+suite('Financeiro — duração do campo, valores com vigência e resultado do dia (RN-180)', () => {
+  const day = (id, date, line, payments) => pel(id, date, [...line.map((x) => L(x)), G('gol', 'Gol (Gol)')], { payments });
+
+  test('Seleção 1h / 1h30 / 2h: exatamente três opções, padrão 2h, inválida recusada', () => {
+    assert.deepEqual(FIELD_DURATIONS.map((d) => d.label), ['1h', '1h30', '2h']);
+    assert.equal(DEFAULT_FIELD_DURATION, 120);
+    const s = mkSession([5, 5]);
+    assert.equal(fieldDurationOf(s), 120, 'sem escolha salva = 2h');
+    const before = JSON.stringify(s);
+    const r = setFieldDuration(s, 90);
+    assert.equal(r.state.fieldDuration, 90);
+    assert.equal(fieldDurationOf(r.state), 90);
+    assert.equal(JSON.stringify(s), before, 'não muta o estado recebido');
+    assert.equal(fieldDurationOf(setFieldDuration(r.state, '60').state), 60);
+    assert.throws(() => setFieldDuration(s, 45), /Duração inválida/);
+    assert.equal(fieldDurationOf({ fieldDuration: 75 }), 120, 'valor estranho da nuvem cai no padrão');
+  });
+
+  test('Separação do dia: recebido, campo pela duração, cashback só da linha paga e sobra', () => {
+    const s = day('a', '2026-12-16T20:00:00', ['a', 'b', 'c', 'd'], { a: 'pix', b: 'card', c: 'cash' }); // d pendente
+    let r = dayClosing(s, fin());
+    assert.deepEqual([r.durationLabel, r.received, r.field, r.cashback, r.leftover, r.short, r.saved], ['2h', 5400, 24000, 900, -19500, true, false]);
+    r = dayClosing({ ...s, fieldDuration: 60 }, fin());
+    assert.deepEqual([r.field, r.leftover], [16000, 5400 - 16000 - 900]);
+    // 19 de linha pagos (como no print): R$ 342 − campo 2h R$ 240 − cashback R$ 57 = R$ 45.
+    const ids = Array.from({ length: 19 }, (_, i) => `p${i}`);
+    const full = day('b', '2026-12-16T20:00:00', ids, Object.fromEntries(ids.map((x) => [x, 'pix'])));
+    r = dayClosing(full, fin());
+    assert.deepEqual([r.received, r.field, r.cashback, r.leftover, r.short], [34200, 24000, 5700, 4500, false]);
+    assert.equal(dayClosing({ ...full, fieldDuration: 90 }, fin()).leftover, 34200 - 20000 - 5700);
+  });
+
+  test('Reajuste com data de vigência não altera dias anteriores; mesma data substitui; exclusão volta à faixa anterior', () => {
+    const old = day('o', '2026-12-09T20:00:00', ['a', 'b'], { a: 'pix', b: 'pix' });
+    const neu = day('n', '2026-12-23T20:00:00', ['a', 'b'], { a: 'pix', b: 'pix' });
+    let f = fin();
+    assert.deepEqual([pricesOn(f, '2026-12-09').peladaFee, pricesOn(f, null).field[120]], [1800, 24000], 'sem faixa: valores iniciais');
+    f = setPrices(f, { from: '2026-12-20', peladaFee: '20,00', field: { 60: '170', 90: '210', 120: '260' } }, '2026-12-18T10:00:00').finance;
+    assert.equal(sessionPrices(old, f).peladaFee, 1800, 'dia anterior mantém R$ 18');
+    assert.equal(sessionPrices(neu, f).peladaFee, 2000, 'dia da vigência em diante: R$ 20');
+    assert.deepEqual([pricesOn(f, '2026-12-19').field[120], pricesOn(f, '2026-12-20').field[120]], [24000, 26000]);
+    const o = dayClosing(old, f);
+    const n = dayClosing(neu, f);
+    assert.deepEqual([o.received, o.field, o.cashback], [3600, 24000, 600]);
+    assert.deepEqual([n.received, n.field, n.cashback, n.leftover], [4000, 26000, 600, 4000 - 26000 - 600]);
+    const rep = cashReport(neu, f);
+    assert.deepEqual([rep.fee, rep.total, rep.expected], [2000, 4000, 4000], 'fechamento usa o valor da data');
+    assert.equal(paymentSummary(neu, f).operational, 2 * 1700, 'cashback continua R$ 3; o operacional é o resto');
+    assert.equal(cashReport(old, f).total, 3600);
+    // Mesma data substitui a faixa (sem duplicar).
+    const f2 = setPrices(f, { from: '2026-12-20', peladaFee: '19', field: { 60: '170', 90: '210', 120: '250' } }).finance;
+    assert.equal(f2.prices.length, 1);
+    assert.equal(pricesOn(f2, '2026-12-25').peladaFee, 1900);
+    assert.equal(pricesOn(removePrices(f2, f2.prices[0].id), '2026-12-25').peladaFee, 1800, 'sem a faixa, volta ao valor anterior');
+    assert.equal(peladasFrom([old, neu], '2026-12-20'), 1, 'quantas peladas o reajuste alcança');
+    assert.deepEqual(priceHistory(f2).map((p) => p.from), ['2026-12-20']);
+  });
+
+  test('Validação da tabela: data obrigatória, valores positivos e pelada ≥ cashback', () => {
+    const ok = { from: '2027-01-01', peladaFee: '18', field: { 60: '160', 90: '200', 120: '240' } };
+    assert.throws(() => setPrices(fin(), { ...ok, from: '' }), /data de vigência/);
+    assert.throws(() => setPrices(fin(), { ...ok, from: '2027-02-31' }), /data de vigência/);
+    assert.throws(() => setPrices(fin(), { ...ok, peladaFee: '2,00' }), /Valor da pelada: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, field: { 60: '0', 90: '200', 120: '240' } }), /Campo 1h: valor inválido/);
+    assert.throws(() => setPrices(fin(), { ...ok, field: { 60: 'abc', 90: '200', 120: '240' } }), /Campo 1h: valor inválido/);
+    assert.equal(setPrices(fin(), ok).finance.prices[0].field[90], 20000);
+  });
+
+  test('Persistência e compatibilidade: duração e tabela sobrevivem ao JSON; dados antigos/corrompidos caem no padrão', () => {
+    const f = setPrices(fin(), { from: '2027-01-01', peladaFee: '20', field: { 60: '1', 90: '2', 120: '3' } }).finance;
+    const back = financeSettings(JSON.parse(JSON.stringify({ finance: f })));
+    assert.equal(pricesOn(back, '2027-01-05').peladaFee, 2000);
+    assert.deepEqual(financeSettings({}).prices, [], 'nuvem sem tabela = lista vazia');
+    const bad = { prices: [{ id: 'x', from: '2026-01-01', peladaFee: 'abc', field: { 60: -5 } }, { id: 'y', from: 'ontem' }, null] };
+    const p = pricesOn(bad, '2026-06-01');
+    assert.deepEqual([p.peladaFee, p.field[60], p.field[120]], [1800, 16000, 24000]);
+    const s = setFieldDuration(mkSession([5, 5]), 60).state;
+    assert.equal(fieldDurationOf(JSON.parse(JSON.stringify(s))), 60);
+    assert.equal(dayClosing({ snapshot: {} }, undefined).field, 24000, 'pelada sem data nem duração: padrão seguro');
   });
 });

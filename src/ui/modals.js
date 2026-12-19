@@ -3,7 +3,7 @@ import { app, activeSession } from './state.js';
 import { esc, fmt, stars, roleBadge, positionsBadges, starPicker, posBadge, vestIcon } from './dom.js';
 import {
   ROLE_NAMES, logText, filterPlayers, allTeamsInOrder, queueLabel, simulateTransfer, teamStats, linePositions, PIN_RULES, ADMIN_ACTIONS, rosterPlanSummary,
-  vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord,
+  vestOf, vestPreview, financeSettings, resetPreview, formatMoney, currentCycle, cycleRanking, reopenInfo, resetWord, FIELD_DURATIONS, FINANCE_RULES, peladasFrom, dayKey,
   usesGkQueue, goalkeeperLineup, STARS_PIN_RULES, STARS_ACTION, starsChangesText, lineInPlay, MAX_LINE_PLAYERS,
 } from '../domain/index.js';
 import { pixBlock } from './views.js';
@@ -74,6 +74,8 @@ export function renderModal() {
       return shell('Pix da tesouraria', pixBlock(financeSettings(app.db.settings)), '<button class="btn primary" data-act="modal-close">Fechar</button>');
     case 'pixEdit':
       return pixEditModal(m);
+    case 'prices':
+      return pricesModal(m);
     case 'contrib':
       return contribModal(m);
     case 'reset':
@@ -474,4 +476,21 @@ function shareModal(m) {
   const body = `${opt('includeStars', 'Mostrar estrelas')}${opt('includeOrder', 'Mostrar ordem de saída')}${opt('includeRoles', 'Mostrar funções')}
     <textarea class="share-text" readonly rows="12">${esc(m.text)}</textarea>`;
   return shell('Compartilhar times', body, `<button class="btn" data-act="share-copy">Copiar</button><button class="btn whatsapp" data-act="share-wa">WhatsApp</button><button class="btn primary" data-act="share-native">Compartilhar…</button>`, 'tall');
+}
+
+/** RN-180: reajuste da pelada e do campo com data de vigência ("a partir de"). */
+function pricesModal(m) {
+  const money = (key, label) => `<label class="field"><span>${label} (R$)</span><input id="m-${key}" data-input="m:${key}" value="${esc(m[key] || '')}"
+    inputmode="decimal" autocomplete="off" placeholder="0,00"></label>`;
+  const today = dayKey(new Date().toISOString());
+  const affected = m.from && m.from <= today ? peladasFrom(app.db.sessions, m.from) : 0;
+  const body = `
+    ${m.error ? `<div class="alert error">${esc(m.error)}</div>` : ''}
+    <label class="field"><span>Vale a partir de</span><input id="m-from" type="date" data-input="m:from" value="${esc(m.from || '')}"></label>
+    ${affected ? `<p class="alert warn small">Data no passado: ${affected} pelada(s) a partir desse dia passam a usar os valores novos no fechamento.</p>` : ''}
+    ${money('peladaFee', 'Valor da pelada (linha)')}
+    <div class="price-grid">${FIELD_DURATIONS.map((d) => money(`f${d.minutes}`, `Campo ${d.label}`)).join('')}</div>
+    <p class="muted small">Os dias antes da data de vigência continuam com os valores da época. O cashback segue ${formatMoney(FINANCE_RULES.cashbackPerGame)} por presença paga
+      (o restante do valor da pelada é operacional). Mesma data já cadastrada: a vigência é substituída.</p>`;
+  return shell('Reajustar valores', body, '<button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="prices-save">Salvar</button>', 'tall');
 }

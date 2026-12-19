@@ -10,7 +10,7 @@ import {
   transferPlayers, movePlayerInOrder, swapPlayers, moveGoalkeeper, moveGoalkeeperInLineup, setPermanence, RuleError,
   goalkeeperOrder, moveInGoalkeeperOrder, goalkeeperLineup, toggleCallSelection, selectForCall, selectAllLine, newCall,
   shareText, validatePinFormat, parseRoster, planRosterImport, applyRosterImport, rosterPlanSummary,
-  rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, resetCycle, QR_MAX_CHARS, formatMoney,
+  rosterText, financeSettings, setPayment, toggleCallPayment, keepCallPayments, drawPayments, callPaymentOf, addContribution, removeContribution, setPixConfig, setPixQr, setFieldDuration, setPrices, removePrices, pricesOn, dayKey, FIELD_DURATIONS, resetCycle, QR_MAX_CHARS, formatMoney,
   currentCycle, closeCycle, startCycle, suggestCycleLabel, reopenCycle, closedCycleOf, assertSessionDeletable, settleParty, unsettleParty,
   PAYMENT_METHODS, starsChanges, reconcileNames, namesReportSummary,
   createChampionship, renameChampionship, setRegulation, resetRegulation, regulationOf, quickOf, regulationText, quickText, regulationCustom, setTeam, applyTeamsText, teamsText, teamOf, setGroupScore, setSemifinalScore, setFinalScore, semifinals, finalMatch,
@@ -1269,6 +1269,46 @@ const actions = {
       },
     });
   },
+  // RN-180: duração do campo da pelada (salva nela; recalcula o resultado do dia na hora)
+  'field-dur': (d) => exec('Duração do campo', (s) => setFieldDuration(s, Number(d.v)), { sid: d.sid, undo: false, silent: true }),
+  // RN-180: reajuste da pelada e do campo com data de vigência
+  'prices-edit': () => {
+    const cur = pricesOn(financeSettings(app.db.settings), new Date().toISOString());
+    const brl = (c) => formatMoney(c).replace('R$ ', '');
+    openModal('prices', {
+      from: dayKey(new Date().toISOString()), peladaFee: brl(cur.peladaFee),
+      ...Object.fromEntries(FIELD_DURATIONS.map((x) => [`f${x.minutes}`, brl(cur.field[x.minutes])])),
+    });
+  },
+  'prices-save': () => {
+    const m = app.ui.modal;
+    try {
+      const field = Object.fromEntries(FIELD_DURATIONS.map((x) => [x.minutes, m[`f${x.minutes}`]]));
+      const res = setPrices(financeSettings(app.db.settings), { from: m.from, peladaFee: m.peladaFee, field });
+      app.db.settings.finance = res.finance;
+      if (save()) {
+        app.ui.modal = null;
+        toast(res.message, 'ok');
+      }
+    } catch (e) {
+      m.error = e.message;
+      render();
+    }
+  },
+  'prices-del': (d) => {
+    const p = financeSettings(app.db.settings).prices.find((x) => x.id === d.id);
+    if (!p) return;
+    openModal('confirm', {
+      title: 'Excluir vigência',
+      text: `Excluir os valores a partir de ${p.from.split('-').reverse().join('/')}? Os dias dessa vigência voltam a usar os valores anteriores.`,
+      okText: 'Excluir',
+      danger: true,
+      onOk: () => {
+        app.ui.modal = null;
+        updateFinance((f) => removePrices(f, d.id), 'Vigência excluída.');
+      },
+    });
+  },
   'pix-edit': () => {
     const f = financeSettings(app.db.settings);
     openModal('pixEdit', { pixKey: f.pixKey, pixName: f.pixName, pixCopyPaste: f.pixCopyPaste, qrImage: f.qrImage });
@@ -1484,7 +1524,7 @@ document.addEventListener('input', (ev) => {
     const field = key.slice(2);
     if (app.ui.modal.draft && field === 'name') app.ui.modal.draft.name = el.value;
     else app.ui.modal[field] = el.value;
-    if (field === 'query') render();
+    if (field === 'query' || (field === 'from' && app.ui.modal.type === 'prices')) render();
     // Equipe do campeonato: a lista de atletas filtra enquanto digita.
     if (app.ui.modal.type === 'champTeam' && ['seed', 'goalkeeper', 'rq'].includes(field)) {
       if (field !== 'rq') app.ui.modal[`${field}Ok`] = false;
